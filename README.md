@@ -13,12 +13,19 @@ npm run verify
 npm run package
 ```
 
-검사는 문법, Manifest의 로컬 파일 참조, 모의 DOM 및 확장 API 동작을 확인합니다. 패키징은 `dist/readglint-Safari-v0.4.1.zip`을 만들고 각 파일을 소스와 대조합니다. npm 의존성 설치는 필요하지 않습니다.
+검사는 문법, Manifest의 로컬 파일 참조, 모의 DOM 및 확장 API 동작을 확인합니다. 패키징은 `dist/readglint-Safari-v0.4.2.zip`을 만들고 각 파일을 소스와 대조합니다. npm 의존성 설치는 필요하지 않습니다.
 
 - [설치 및 사용 안내](extension/README.md)
 - [macOS Xcode 프로젝트 생성, 서명 및 App Store 제출 절차](docs/RELEASE.md)
 - [실제 Safari 검증 체크리스트](docs/SAFARI-TEST.md)
 - [v0.3.1 개발 인수인계](docs/HANDOFF.md)
+
+## v0.4.2 변경 사항
+
+- 독립 Reader가 화면에 표시된 이미지 픽셀을 먼저 복사하고, 주소가 필요한 경우 지연 로딩 및 반응형 이미지 후보를 확인합니다.
+- 원본 집중 화면에서 새 탭을 열면 같은 답변을 다시 찾습니다. ChatGPT의 알려진 대화 주소 리디렉션도 처리합니다.
+- 자동 탐색 중에는 탐색 도구만 표시합니다. 도구에서 ‘현재 탭에서 읽기’를 선택하면 키보드 보조키 없이 답변을 직접 고를 수 있습니다.
+- 세션 저장 오류로 자동 전달이 실패하면 대화를 새 탭에서 열고 직접 선택할 수 있습니다.
 
 ## v0.4.1 변경 사항
 

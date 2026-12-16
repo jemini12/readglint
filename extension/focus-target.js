@@ -8,10 +8,23 @@ function safeConversation(raw){
  try{const u=new URL(raw);if(u.protocol!=='https:'||!HOSTS.has(u.hostname)||u.port||u.username||u.password)return null;return u.href;}
  catch{return null;}
 }
+const CHATGPT_HOSTS=new Set(['chatgpt.com','chat.openai.com']);
+function conversationIdentity(url){
+ const u=new URL(url);
+ const path=u.pathname.replace(/\/+$/,'');
+ let route=u.origin+path;
+ // The legacy host and GPT-specific routes can redirect to the same saved chat.
+ if(CHATGPT_HOSTS.has(u.hostname)){
+  const saved=path.match(/^\/(?:g\/g-[a-zA-Z0-9-]+\/)?c\/([a-zA-Z0-9-]+)$/);
+  if(saved)route='https://chatgpt.com/c/'+saved[1];
+ }
+ for(const key of ['utm_source','utm_medium','utm_campaign','utm_term','utm_content'])u.searchParams.delete(key);
+ u.searchParams.sort();
+ return route+u.search;
+}
 function sameConversation(a,b){
- const x=safeConversation(a),y=safeConversation(b);if(!x||!y)return false;
- const u=new URL(x),v=new URL(y);
- return u.origin===v.origin&&u.pathname.replace(/\/+$/,'')===v.pathname.replace(/\/+$/,'')&&u.search===v.search;
+ const x=safeConversation(a),y=safeConversation(b);
+ return !!x&&!!y&&conversationIdentity(x)===conversationIdentity(y);
 }
 function hash(text){
  let a=2166136261,b=0x9e3779b9;

@@ -15,13 +15,40 @@ function safeImageURL(raw,base){
  return null;
 }
 function imageSnapshot(e,base){
- const src=safeImageURL(e.currentSrc||e.getAttribute?.('src')||e.src||'',base);
  const alt=(e.getAttribute?.('alt')||'').trim().slice(0,1000);
- if(!src)return {kind:'unavailable',label:alt||'이미지',reason:'이미지 주소를 가져올 수 없습니다.'};
- // Copy the already displayed pixels when CORS permits. No network requests are made by this step.
- if(e.complete&&e.naturalWidth>0&&e.naturalHeight>0&&e.ownerDocument?.createElement){
-  try{const canvas=e.ownerDocument.createElement('canvas'), scale=Math.min(1,1800/Math.max(e.naturalWidth,e.naturalHeight));canvas.width=Math.max(1,Math.round(e.naturalWidth*scale));canvas.height=Math.max(1,Math.round(e.naturalHeight*scale));const ctx=canvas.getContext('2d');if(ctx){ctx.drawImage(e,0,0,canvas.width,canvas.height);const data=canvas.toDataURL('image/png');if(data.length<4_000_000&&safeImageURL(data,base))return {kind:'image',src:data,alt,auto:true,width:canvas.width,height:canvas.height};}}catch{}
+ const imageBase=e.baseURI||base;
+ const firstURL=values=>{
+  for(const value of values){
+   const url=safeImageURL(value,imageBase);
+   if(url)return url;
+  }
+  return null;
+ };
+ const current=safeImageURL(e.currentSrc,imageBase);
+ const source=safeImageURL(e.getAttribute?.('src'),imageBase);
+ const responsive=e.getAttribute?.('srcset')||e.getAttribute?.('data-srcset');
+ const firstCandidate=responsive?.trim().match(/^\S+/)?.[0].replace(/,+$/,'');
+ const alternate=firstURL([e.getAttribute?.('data-src'),e.getAttribute?.('data-lazy-src'),
+  e.getAttribute?.('data-original'),firstCandidate]);
+ const placeholder=!!alternate&&e.naturalWidth<=1&&e.naturalHeight<=1&&
+  (e.complete||/^data:/i.test(current||source||''));
+ // Copy displayed pixels even when the browser does not provide a reusable URL.
+ if(!placeholder&&e.complete&&e.naturalWidth>0&&e.naturalHeight>0&&e.ownerDocument?.createElement){
+  try{
+   const canvas=e.ownerDocument.createElement('canvas');
+   const scale=Math.min(1,1800/Math.max(e.naturalWidth,e.naturalHeight));
+   canvas.width=Math.max(1,Math.round(e.naturalWidth*scale));
+   canvas.height=Math.max(1,Math.round(e.naturalHeight*scale));
+   const ctx=canvas.getContext('2d');
+   if(ctx){
+    ctx.drawImage(e,0,0,canvas.width,canvas.height);
+    const data=canvas.toDataURL('image/png');
+    if(safeImageURL(data,imageBase))return {kind:'image',src:data,alt,auto:true,width:canvas.width,height:canvas.height};
+   }
+  }catch{}
  }
+ const src=(placeholder&&alternate)||current||source||alternate;
+ if(!src)return {kind:'unavailable',label:alt||'이미지',reason:'읽기 화면에서 사용할 이미지 주소가 없습니다. 원본 답변에서 확인하세요.'};
  return {kind:'image',src,alt,auto:/^(?:data:|blob:)/i.test(src),width:Number(e.naturalWidth)||0,height:Number(e.naturalHeight)||0};
 }
 function canvasSnapshot(e,base){try{if(!e.width||!e.height||e.width*e.height>8_000_000)return null;const src=e.toDataURL('image/png');if(safeImageURL(src,base)&&src.length<4_000_000)return {kind:'image',src,alt:'캔버스 도형',auto:true,width:e.width,height:e.height};}catch{}return null}

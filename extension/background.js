@@ -18,7 +18,7 @@ async function remove(id){
  if(session)await session.remove(key(id));
  else cache.delete(id);
 }
-function sourceURL(sender){return locator.safeConversation(sender.url??sender.tab?.url);}
+function sourceURL(sender){return locator.safeConversation(sender.url||sender.tab?.url);}
 function claim(id,origin){
  const previous=claims.get(id)||Promise.resolve();
  const next=previous.catch(()=>{}).then(async()=>{
@@ -50,9 +50,11 @@ async function handle(message,sender){
    if(Number.isInteger(sender.tab.index))opts.index=sender.tab.index+1;
    tab=await api.tabs.create(opts);
    if(!Number.isInteger(tab?.id))throw Error('tab unavailable');
-   await put(tab.id,{url,target,expires:Date.now()+TTL});
+   let manual=false;
+   try{await put(tab.id,{url,target,expires:Date.now()+TTL});}
+   catch{manual=true;}
    await api.tabs.update(tab.id,{url});
-   return {ok:true};
+   return {ok:true,manual};
   }catch{
    if(Number.isInteger(tab?.id)){await remove(tab.id).catch(()=>{});try{await api.tabs.remove(tab.id);}catch{}}
    return {ok:false};

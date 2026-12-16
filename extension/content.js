@@ -62,10 +62,10 @@ function toolbarMarkup(id,label,actions,hidden=false){
  </div>`;
 }
 root.innerHTML=`${root.adoptedStyleSheets?.length?'':'<style>'+styles+'</style>'}
-${toolbarMarkup('dock','readglint 도구','<button id="open" class="primary" aria-label="readglint 답변 선택" title="Shift+클릭: 현재 탭">새 탭 읽기</button><button id="selected" hidden>선택한 부분 읽기</button><button id="resume" hidden>최근 문서</button><button id="pasteOpen" aria-label="텍스트 붙여넣기">붙여넣기</button>')}
+${toolbarMarkup('dock','readglint 도구','<button id="open" class="primary" aria-label="readglint 답변 선택" title="Shift+클릭: 현재 탭">새 탭 읽기</button><button id="openHere">현재 탭에서 읽기</button><button id="selected" hidden>선택한 부분 읽기</button><button id="resume" hidden>최근 문서</button><button id="pasteOpen" aria-label="텍스트 붙여넣기">붙여넣기</button>')}
 <button id="hover" class="primary" title="Shift+클릭: 현재 탭" hidden>새 탭에서 원본 보기</button><div id="outline" hidden></div><div id="toast" role="status" aria-live="polite" hidden></div>
 ${toolbarMarkup('autoBar','답변 찾기 도구','<strong role="status">답변을 자동으로 찾는 중…</strong><button id="autoManual">직접 선택</button>',true)}
-${toolbarMarkup('nativeBar','readglint · 원본 집중 도구','<button id="nativeStart" aria-label="답변 처음으로">처음</button><button id="nativeEnd" aria-label="답변 끝으로">끝</button><button id="nativeNewTab">대화 새 탭</button><button id="nativeSnapshot">독립 패널로</button><button id="nativeClose" class="primary">원래 화면</button>',true)}
+${toolbarMarkup('nativeBar','readglint · 원본 집중 도구','<button id="nativeStart" aria-label="답변 처음으로">처음</button><button id="nativeEnd" aria-label="답변 끝으로">끝</button><button id="nativeNewTab">새 탭에서 집중 읽기</button><button id="nativeSnapshot">독립 패널로</button><button id="nativeClose" class="primary">원래 화면</button>',true)}
 <section id="reader" role="region" aria-label="readglint Reader" data-mode="full" data-theme="auto" hidden>
 <header class="top"><div class="brand"><span class="book" aria-hidden="true">▤</span>readglint Reader</div><div class="tools">
 <select id="history" aria-label="최근 읽은 문서" hidden></select><select id="toc" aria-label="목차" hidden></select>
@@ -168,36 +168,53 @@ if(cornerStorage)void cornerStorage.get(cornerKey).then(items=>{
  if(!cornerChanged)applyCorner(items[cornerKey]);
 }).catch(()=>{});
 
-const documents=[];let active=null,hoverTarget=null,selecting=false,selectionSnapshot=null,toastTimer,hoverTimer,selectorTimer,lastURL=location.href,readerTab=false,pickHere=false,autoFinding=false,autoTimer=null,opening=false;
+const documents=[];let active=null,hoverTarget=null,selecting=false,selectionSnapshot=null,toastTimer,hoverTimer,selectorTimer,lastURL=location.href,readerTab=false,pickHere=false,autoFinding=false,autoTimer=null,opening=false,claimGeneration=0;
 const native=globalThis.SidechatNativeFocus?.create(document,window,{exclude:host,onLost:()=>{finishNativeUI();toast('원본 답변 위치가 변경되었습니다. 다시 선택하세요.');}});
 function finishNativeUI(){toolbars.nativeBar.show(false);toolbars.dock.show(reader.hidden);selectionSnapshot=null;$('selected').hidden=true;}
 function closeNative(restore=true){native?.stop(restore);finishNativeUI();}
 function startNative(target){
  if(!target?.isConnected){toast('답변 위치가 바뀌었습니다. 다시 선택하세요.');return false;}
+ if(!target?.isConnected||!native?.start(target))return false;
  cancelAuto();cancelPick();hideHover();reader.hidden=true;
- if(!native?.start(target)){toolbars.dock.show(true);toast('원본 집중 모드를 시작할 수 없습니다. 다시 선택하거나 붙여넣기를 이용하세요.');return false;}
  toolbars.dock.show(false);toolbars.nativeBar.show(true);$('toast').hidden=true;selectionSnapshot=null;$('selected').hidden=true;return true;
 }
 const targetLocator=globalThis.SidechatFocusTarget;
 function defaultLabel(){return readerTab?'원본 집중 모드':'새 탭 읽기';}
 function beginPick(here=false){selecting=true;pickHere=here||readerTab;hideHover();$('open').textContent='답변 클릭 · 취소';toast('원본 그대로 보고 싶은 답변을 클릭하세요.');}
-function cancelAuto(){if(autoTimer!==null)clearTimeout(autoTimer);autoTimer=null;autoFinding=false;toolbars.autoBar.show(false);}
-async function openOrFocus(target,here=false){
- if(here||readerTab){startNative(target);return;}
+function cancelAuto(){
+ claimGeneration++;
+ if(autoTimer!==null)clearTimeout(autoTimer);
+ autoTimer=null;
+ if(autoFinding&&reader.hidden&&!native?.active)toolbars.dock.show(true);
+ autoFinding=false;
+ toolbars.autoBar.show(false);
+}
+async function openInNewTab(target){
  if(opening)return;
  if(!target?.isConnected){toast('답변 위치가 바뀌었습니다. 다시 선택하세요.');return;}
  const locator=targetLocator?.describe(target,provider,core);
- if(!locator||!extensionAPI?.runtime?.sendMessage){toast('새 탭 기능을 사용할 수 없습니다. Shift+클릭으로 현재 탭에서 읽으세요.');return;}
+ if(!locator||!extensionAPI?.runtime?.sendMessage){toast('새 탭 기능을 사용할 수 없습니다. 현재 탭에서 읽기를 선택하세요.');return;}
  hideHover();cancelPick();opening=true;
  try{
   const response=await extensionAPI.runtime.sendMessage({type:'sidechat:open-focus',url:location.href,target:locator});
-  if(!response?.ok)toast('새 탭을 열지 못했습니다. Shift+클릭으로 현재 탭에서 읽으세요.');
- }catch{toast('새 탭을 열지 못했습니다. Shift+클릭으로 현재 탭에서 읽으세요.');}
+  if(response?.manual)toast('대화를 새 탭에 열었습니다. 새 탭에서 현재 탭에서 읽기를 눌러 답변을 선택하세요.');
+  else if(!response?.ok)toast('새 탭을 열지 못했습니다. 현재 탭에서 읽기를 선택하세요.');
+ }catch{toast('새 탭을 열지 못했습니다. 현재 탭에서 읽기를 선택하세요.');}
  finally{opening=false;}
 }
+function openOrFocus(target,here=false){
+ if(!here&&!readerTab){void openInNewTab(target);return;}
+ if(!startNative(target))toast('원본 집중 모드를 시작할 수 없습니다. 답변을 다시 선택하세요.');
+}
+function markReaderTab(){
+ readerTab=true;
+ $('openHere').hidden=true;
+ cancelPick();
+ hover.textContent='원본 집중 보기';
+}
 function beginAuto(ticket){
- readerTab=true;$('open').textContent=defaultLabel();hover.textContent='원본 집중 보기';
- cancelPick();cancelAuto();autoFinding=true;toolbars.autoBar.show(true);
+ cancelAuto();markReaderTab();autoFinding=true;
+ toolbars.dock.show(false);toolbars.autoBar.show(true);
  const expires=Math.min(ticket.expires,Date.now()+45000);
  function attempt(){
   if(!autoFinding)return;
@@ -210,17 +227,21 @@ function beginAuto(ticket){
  }
  attempt();
 }
-async function claimAuto(tries=0){
- if(!extensionAPI?.runtime?.sendMessage||!targetLocator)return;
- try{
-  const response=await extensionAPI.runtime.sendMessage({type:'sidechat:claim-focus',url:location.href});
-  const ticket=response?.ticket;
-  if(ticket&&targetLocator.valid(ticket.target)&&targetLocator.sameConversation(location.href,ticket.url)&&ticket.target.provider===provider&&ticket.expires>Date.now())beginAuto(ticket);
-  else if(response?.pending){
-   if(tries<15)setTimeout(()=>void claimAuto(tries+1),700);
-   else{readerTab=true;beginPick(true);toast('원본 대화가 새 탭에 로드되지 않았습니다. 열린 탭에서 답변을 직접 선택하거나 원래 탭을 사용하세요.');}
-  }
- }catch{}
+async function claimAuto(generation=claimGeneration,tries=0){
+ if(generation!==claimGeneration||!extensionAPI?.runtime?.sendMessage||!targetLocator)return;
+ const requestURL=location.href;
+ let response;
+ try{response=await extensionAPI.runtime.sendMessage({type:'sidechat:claim-focus',url:requestURL});}catch{}
+ if(generation!==claimGeneration||!targetLocator.sameConversation(requestURL,location.href))return;
+ const ticket=response?.ticket;
+ if(ticket&&targetLocator.valid(ticket.target)&&targetLocator.sameConversation(location.href,ticket.url)&&ticket.target.provider===provider&&ticket.expires>Date.now()){
+  beginAuto(ticket);
+ }else if(response?.pending&&tries>=15){
+  markReaderTab();beginPick(true);
+  toast('원본 대화가 새 탭에 로드되지 않았습니다. 열린 탭에서 답변을 선택하세요.');
+ }else if(response?.pending||(!response?.ok&&tries<2)){
+  autoTimer=setTimeout(()=>void claimAuto(generation,tries+1),700);
+ }
 }
 function announce(msg){$('status').textContent=msg;}
 function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
@@ -260,6 +281,11 @@ function selectionChanged(){if(!reader.hidden||selecting||native?.active||autoFi
 dock.addEventListener('pointerdown',e=>{if(e.target===$('selected'))e.preventDefault();});
 $('selected').addEventListener('click',()=>{const snap=selectionSnapshot;if(snap)add(snap);else toast('답변 텍스트를 다시 드래그하세요.');});
 $('open').addEventListener('click',e=>{cancelAuto();if(selecting){cancelPick();toast('답변 선택을 취소했습니다.');return;}beginPick(e.shiftKey);});
+$('openHere').addEventListener('click',()=>{
+ cancelAuto();
+ if(selecting){cancelPick();return;}
+ beginPick(true);
+});
 $('resume').addEventListener('click',()=>{if(documents.length)renderDocument(active||documents[0]);});
 $('pasteOpen').addEventListener('click',renderPaste);
 $('loadPaste').addEventListener('click',()=>{const text=$('paste').value;const d=core.fromText(text,provider,location.href);if(d){$('paste').value='';add(d);}else announce('붙여넣을 텍스트를 입력하세요.');});
@@ -270,7 +296,7 @@ $('close').addEventListener('click',closeReader);
 $('nativeClose').addEventListener('click',()=>closeNative());
 $('nativeStart').addEventListener('click',()=>native?.jump('start'));
 $('nativeEnd').addEventListener('click',()=>native?.jump('end'));
-$('nativeNewTab').addEventListener('click',()=>window.open(location.href,'_blank','noopener,noreferrer'));
+$('nativeNewTab').addEventListener('click',()=>void openInNewTab(native?.target));
 $('nativeSnapshot').addEventListener('click',()=>{const target=native?.target;closeNative();if(target)captureAnswer(target,'답변 스냅샷');});
 $('history').addEventListener('change',()=>{const d=documents.find(d=>d.id===$('history').value);if(d)renderDocument(d);});
 $('remove').addEventListener('click',()=>{if(!active)return;const i=documents.indexOf(active);if(i>=0)documents.splice(i,1);active=null;if(documents.length)renderDocument(documents[0]);else renderPaste();announce('고정한 문서를 현재 탭에서 삭제했습니다.');});

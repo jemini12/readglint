@@ -2,7 +2,7 @@
 
 ## 배포 파일
 
-- `readglint-Safari-v0.4.1.zip`은 루트에 `manifest.json`이 있는 확장 프로그램 리소스입니다. 지원하는 Safari의 임시 확장 기능으로 테스트할 수 있습니다.
+- `readglint-Safari-v0.4.2.zip`은 루트에 `manifest.json`이 있는 확장 프로그램 리소스입니다. 지원하는 Safari의 임시 확장 기능으로 테스트할 수 있습니다.
 - 소스 패키지에는 자동 검사, 확장 프로그램 리소스, macOS용 Xcode 프로젝트 생성 스크립트가 포함되어 있습니다.
 - App Store 제출에는 macOS에서 생성하고 서명한 앱 아카이브가 필요합니다.
 
@@ -18,7 +18,7 @@
    open dist/xcode/readglint/readglint.xcodeproj
    ```
 
-3. Xcode에서 **readglint 앱과 Safari Extension 두 대상**의 Signing & Capabilities에 같은 Apple Developer 팀을 설정합니다. 생성된 확장 대상에는 앱과 구별되는 번들 ID가 있어야 합니다. 두 대상의 Marketing Version을 `0.4.1`으로 맞추고, Build 번호에는 App Store Connect에 이미 올린 번호보다 큰 값을 사용합니다. App Store 표시용 앱 아이콘과 메타데이터를 확인합니다.
+3. Xcode에서 **readglint 앱과 Safari Extension 두 대상**의 Signing & Capabilities에 같은 Apple Developer 팀을 설정합니다. 생성된 확장 대상에는 앱과 구별되는 번들 ID가 있어야 합니다. 두 대상의 Marketing Version을 `0.4.2`으로 맞추고, Build 번호에는 App Store Connect에 이미 올린 번호보다 큰 값을 사용합니다. App Store 표시용 앱 아이콘과 메타데이터를 확인합니다.
 4. macOS에서 앱을 빌드하고 실행합니다. Safari의 확장 프로그램 설정에서 readglint를 활성화한 다음 [실제 Safari 체크리스트](SAFARI-TEST.md)를 실행합니다. 확장 프로그램 권한을 허용하거나 거절했을 때의 사용 흐름도 확인합니다.
 5. App Store Connect에 해당 번들 ID로 앱 레코드를 만듭니다. 소개, 스크린샷, 지원 URL, 개인정보 처리방침 URL 및 앱 개인정보 항목을 채웁니다. 개인정보 문구는 아래 초안을 실제 운영 정보에 맞게 검토한 후 게시합니다.
 6. Xcode에서 **Product → Archive**를 실행합니다. Organizer에서 아카이브를 검증하고 App Store Connect에 업로드합니다. 해당 빌드로 검토를 요청하기 전에 [체크리스트](SAFARI-TEST.md) 결과와 스토어 메타데이터를 확인합니다.
