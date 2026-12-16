@@ -190,6 +190,31 @@
     }
     return {id:String(Date.now())+'-'+Math.random().toString(36).slice(2,8),provider,source:safeURL(url,url),title:titleFor(tree.nodes,provider),label,nodes:tree.nodes,truncated:tree.truncated,scroll:0};
   }
+  const pastedDocuments=new WeakMap();
+  function rememberPaste(event, provider, url) {
+    const input=event.currentTarget;
+    pastedDocuments.delete(input);
+    // Preserve a rich paste only when it replaces the entire textarea.
+    if (input.selectionStart!==0 || input.selectionEnd!==input.value.length) return;
+    const html=event.clipboardData?.getData('text/html');
+    const text=event.clipboardData?.getData('text/plain')?.replace(/\r\n?/g,'\n');
+    if (!text?.trim() || text.length>300000 || !html || html.length>4000000 || !html.includes('data-d-component')) return;
+    try {
+      // A template's contents stay inert. The Reader only renders the sanitized snapshot.
+      const template=input.ownerDocument.createElement('template');
+      template.innerHTML=html;
+      const document=capture(template.content,provider,url,'붙여넣은 답변');
+      function includesSteps(nodes) {
+        return nodes.some(node=>node.attrs?.steps || (node.children&&includesSteps(node.children)));
+      }
+      if (document && includesSteps(document.nodes)) pastedDocuments.set(input,{text,document});
+    } catch {}
+  }
+  function readPaste(input, provider, url) {
+    const saved=pastedDocuments.get(input);
+    pastedDocuments.delete(input);
+    return saved?.text===input.value?saved.document:fromText(input.value,provider,url);
+  }
   function fromText(text, provider, url) {
     const clean=String(text||'').slice(0,300000);
     if(!clean.trim())return null;
@@ -261,6 +286,6 @@
     }
     append(container,nodes);return toc.filter(x=>x.text);
   }
-  const api={providers,providerFor,findAnswer,findManual,safeURL,snapshotTree,plainText,headings,titleFor,capture,fromText,render};
+  const api={providers,providerFor,findAnswer,findManual,safeURL,snapshotTree,plainText,headings,titleFor,capture,rememberPaste,readPaste,fromText,render};
   if(typeof module!=='undefined'&&module.exports)module.exports=api; else scope.SidechatReaderCore=api;
 })(globalThis);

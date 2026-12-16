@@ -2,8 +2,9 @@
 'use strict';
 const $=id=>document.getElementById(id),core=globalThis.SidechatReaderCore;
 let current=null;
+$('paste').addEventListener('paste',e=>core.rememberPaste(e,null,''));
 $('read').addEventListener('click',()=>{
- const next=core.fromText($('paste').value,null,'');
+ const next=core.readPaste($('paste'),null,'');
  if(!next){$('status').textContent='읽을 답변을 붙여넣으세요.';$('paste').focus();return;}
  current=next;
  $('article').replaceChildren();core.render(document,current.nodes,$('article'));

@@ -1,4 +1,4 @@
-# readglint v0.4.4 — 원본 집중 모드
+# readglint v0.4.5 — 원본 집중 모드
 
 Your reading companion for AI.
 

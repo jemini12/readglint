@@ -50,7 +50,7 @@ const providers=[
  ['claude','claude.ai',()=>E('div',{'data-testid':'assistant-message'},E('div',{class:'font-claude-response'},E('h2',{},'Claude 설명'),E('p',{},'MMU 설명')),E('button',{},'Retry'))],
  ['gemini','gemini.google.com',()=>E('model-response',{},E('message-content',{},E('h2',{},'Gemini 설명'),E('p',{},'MMU 설명')),E('button',{},'Share'))]
 ];
-test('Manifest scopes exactly four approved hosts + seven local scripts and CSS; only session storage permission',()=>{assert.equal(manifest.name,'readglint');assert.equal(manifest.version,'0.4.4');assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*','https://chat.openai.com/*','https://claude.ai/*','https://gemini.google.com/*']);assert.deepEqual(manifest.permissions,['storage']);for(const file of manifest.background.scripts)assert(fs.existsSync(path.join(dir,file)));assert(!manifest.host_permissions);for(const file of manifest.content_scripts[0].js)assert(fs.existsSync(path.join(dir,file)));assert.deepEqual(manifest.content_scripts[0].css,['native-focus.css']);assert(fs.existsSync(path.join(dir,'native-focus.css')));});
+test('Manifest scopes exactly four approved hosts + seven local scripts and CSS; only session storage permission',()=>{assert.equal(manifest.name,'readglint');assert.equal(manifest.version,'0.4.5');assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*','https://chat.openai.com/*','https://claude.ai/*','https://gemini.google.com/*']);assert.deepEqual(manifest.permissions,['storage']);for(const file of manifest.background.scripts)assert(fs.existsSync(path.join(dir,file)));assert(!manifest.host_permissions);for(const file of manifest.content_scripts[0].js)assert(fs.existsSync(path.join(dir,file)));assert.deepEqual(manifest.content_scripts[0].css,['native-focus.css']);assert(fs.existsSync(path.join(dir,'native-focus.css')));});
 for(const [provider,host,make] of providers)test(provider+' whole answer capture and toolbar exclusion',()=>{const answer=make();makeDocument(answer);assert.equal(core.providerFor(host),provider);const target=answer.querySelector('p');assert.equal(core.findAnswer(target,provider),answer);const d=core.capture(answer,provider,'https://'+host+'/c/test','답변');assert.match(core.plainText(d.nodes),/MMU/);assert.equal(core.headings(d.nodes).length,1);assert.doesNotMatch(core.plainText(d.nodes),/복사|Retry|Share/);});
 test('Shared ChatGPT pages focus the complete assistant row using its message ID',()=>{
  const source=E('li',{'data-message-role':'assistant',id:'f5a9acfb-aede-4fd8-9b2e-6783dc075af0'},
@@ -101,6 +101,29 @@ test('Generated state diagrams retain their ordered rows and label-description l
   [['Discovery','Find peers'],['Synchronization','Share state']]);
  assert.equal(numberedList.children[1].children[1].querySelector('strong').textContent,'Synchronization');
 
+});
+test('Rich clipboard keeps generated step layout and edited text uses the plain fallback',()=>{
+ const component=(tag,type,children,attributes={})=>E(tag,{'data-d-component':type,...attributes},...children);
+ const box=(...children)=>component('div','box',children,{'data-d-direction':'col'});
+ const row=(...children)=>component('div','row',children,{'data-d-direction':'row'});
+ const line=text=>component('p','text',[text]);
+ const fragment=new Fragment([box(row(box(line('Init')),line('Hello received')),
+  row(box(component('svg','icon',[],{'aria-hidden':'true'}))),
+  row(box(line('Full')),line('Synchronized')))]);
+ const doc=makeDocument(E('main'));
+ const text='Init\nHello received\nFull\nSynchronized';
+ const input={ownerDocument:{createElement:()=>({content:fragment})},value:'',selectionStart:0,selectionEnd:0};
+ const event={currentTarget:input,clipboardData:{getData:type=>type==='text/plain'?text:'<div data-d-component="box"></div>'}};
+ core.rememberPaste(event,null,'');
+ input.value=text;
+ const out=E('article');
+ core.render(doc,core.readPaste(input,null,'').nodes,out);
+ assert.equal(out.querySelector('.sc-steps').children.length,2);
+ input.value='';core.rememberPaste(event,null,'');
+ input.value='Edited text';
+ const edited=core.readPaste(input,null,'');
+ assert.equal(core.plainText(edited.nodes),'Edited text');
+ assert.equal(edited.nodes[0].tag,'p');
 });
 test('Hydration comments cannot exhaust the snapshot node budget',()=>{
  const markers=Array.from({length:30},()=>({nodeType:8,textContent:''}));

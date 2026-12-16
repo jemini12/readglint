@@ -298,7 +298,8 @@ $('openHere').addEventListener('click',()=>{
 });
 $('resume').addEventListener('click',()=>{if(documents.length)renderDocument(active||documents[0]);});
 $('pasteOpen').addEventListener('click',renderPaste);
-$('loadPaste').addEventListener('click',()=>{const text=$('paste').value;const d=core.fromText(text,provider,location.href);if(d){$('paste').value='';add(d);}else announce('붙여넣을 텍스트를 입력하세요.');});
+$('paste').addEventListener('paste',e=>core.rememberPaste(e,provider,location.href));
+$('loadPaste').addEventListener('click',()=>{const d=core.readPaste($('paste'),provider,location.href);if(d){$('paste').value='';add(d);}else announce('붙여넣을 텍스트를 입력하세요.');});
 hover.addEventListener('pointerdown',e=>e.preventDefault());
 hover.addEventListener('click',e=>{const target=hoverTarget;void openOrFocus(target,e.shiftKey);});
 $('autoManual').addEventListener('click',()=>{cancelAuto();beginPick(true);});
