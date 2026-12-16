@@ -50,7 +50,7 @@ const providers=[
  ['claude','claude.ai',()=>E('div',{'data-testid':'assistant-message'},E('div',{class:'font-claude-response'},E('h2',{},'Claude 설명'),E('p',{},'MMU 설명')),E('button',{},'Retry'))],
  ['gemini','gemini.google.com',()=>E('model-response',{},E('message-content',{},E('h2',{},'Gemini 설명'),E('p',{},'MMU 설명')),E('button',{},'Share'))]
 ];
-test('Manifest scopes exactly four approved hosts + seven local scripts and CSS; only session storage permission',()=>{assert.equal(manifest.name,'readglint');assert.equal(manifest.version,'0.4.3');assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*','https://chat.openai.com/*','https://claude.ai/*','https://gemini.google.com/*']);assert.deepEqual(manifest.permissions,['storage']);for(const file of manifest.background.scripts)assert(fs.existsSync(path.join(dir,file)));assert(!manifest.host_permissions);for(const file of manifest.content_scripts[0].js)assert(fs.existsSync(path.join(dir,file)));assert.deepEqual(manifest.content_scripts[0].css,['native-focus.css']);assert(fs.existsSync(path.join(dir,'native-focus.css')));});
+test('Manifest scopes exactly four approved hosts + seven local scripts and CSS; only session storage permission',()=>{assert.equal(manifest.name,'readglint');assert.equal(manifest.version,'0.4.4');assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*','https://chat.openai.com/*','https://claude.ai/*','https://gemini.google.com/*']);assert.deepEqual(manifest.permissions,['storage']);for(const file of manifest.background.scripts)assert(fs.existsSync(path.join(dir,file)));assert(!manifest.host_permissions);for(const file of manifest.content_scripts[0].js)assert(fs.existsSync(path.join(dir,file)));assert.deepEqual(manifest.content_scripts[0].css,['native-focus.css']);assert(fs.existsSync(path.join(dir,'native-focus.css')));});
 for(const [provider,host,make] of providers)test(provider+' whole answer capture and toolbar exclusion',()=>{const answer=make();makeDocument(answer);assert.equal(core.providerFor(host),provider);const target=answer.querySelector('p');assert.equal(core.findAnswer(target,provider),answer);const d=core.capture(answer,provider,'https://'+host+'/c/test','답변');assert.match(core.plainText(d.nodes),/MMU/);assert.equal(core.headings(d.nodes).length,1);assert.doesNotMatch(core.plainText(d.nodes),/복사|Retry|Share/);});
 test('Shared ChatGPT pages focus the complete assistant row using its message ID',()=>{
  const source=E('li',{'data-message-role':'assistant',id:'f5a9acfb-aede-4fd8-9b2e-6783dc075af0'},
@@ -89,6 +89,18 @@ test('Generated state diagrams retain their ordered rows and label-description l
  const genericOutput=E('article');
  core.render(makeDocument(other),core.snapshotTree(other,'https://chatgpt.com/share/example').nodes,genericOutput);
  assert.equal(genericOutput.querySelector('ol.sc-steps'),null);
+ const numbered=(number,title,description)=>generatedRow(generatedBox(generatedText(number)),
+  generatedBox(E('p',{'data-d-component':'text'},E('span',{},title)),generatedText(description)));
+ const process=generatedBox(numbered('01','Discovery','Find peers'),connector,numbered('02','Synchronization','Share state'));
+ const processDoc=makeDocument(process),processOutput=E('article');
+ const processCapture=core.capture(process,'chatgpt','https://chatgpt.com/share/example','Process');
+ core.render(processDoc,processCapture.nodes,processOutput);
+ const numberedList=processOutput.querySelector('ol.sc-steps.sc-steps-numbered');
+ assert.deepEqual(numberedList.children.map(item=>item.children[0].textContent),['01','02']);
+ assert.deepEqual(numberedList.children.map(item=>item.children[1].children.map(p=>p.textContent)),
+  [['Discovery','Find peers'],['Synchronization','Share state']]);
+ assert.equal(numberedList.children[1].children[1].querySelector('strong').textContent,'Synchronization');
+
 });
 test('Hydration comments cannot exhaust the snapshot node budget',()=>{
  const markers=Array.from({length:30},()=>({nodeType:8,textContent:''}));

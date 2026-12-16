@@ -1,6 +1,6 @@
 {
   "name": "readglint",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "description": "Native focus reader for ChatGPT, Claude and Gemini in Safari",
   "scripts": {

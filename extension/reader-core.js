@@ -72,10 +72,12 @@
         if (row.children.length!==1 || label.localName!=='svg' || label.getAttribute('data-d-component')!=='icon' ||
           label.getAttribute('aria-hidden')!=='true' || row.textContent.trim()) return null;
       } else {
-        if (row.children.length!==2 || label.localName!=='p' || description.localName!=='p' ||
-          label.getAttribute('data-d-component')!=='text' || description.getAttribute('data-d-component')!=='text' ||
+        if (row.children.length!==2 || label.localName!=='p' || label.getAttribute('data-d-component')!=='text' ||
           hidden(label) || hidden(description)) return null;
-        steps.push([label,description]);
+        const paragraph=child=>child.localName==='p' && child.getAttribute('data-d-component')==='text' && !hidden(child);
+        const boxed=description.getAttribute('data-d-component')==='box' && description.getAttribute('data-d-direction')==='col';
+        if (!paragraph(description) && !(boxed && description.children.length>=2 && Array.from(description.children).every(paragraph))) return null;
+        steps.push({label,description,numbered:boxed && /^\d{1,3}$/.test(label.textContent.trim())});
       }
     }
     return steps;
@@ -122,12 +124,18 @@
         return [{visual:snap}];
       }
       const steps=tag==='div'?generatedSteps(node):null;
-      if (steps) return [{tag:'ol',attrs:{steps:true},children:steps.map(([label,description])=>({
-        tag:'li',children:[
-          {tag:'p',children:[{tag:'strong',children:Array.from(label.childNodes).flatMap(child=>walk(child,depth+1))}]},
-          ...walk(description,depth+1)
-        ]
-      }))}];
+      if (steps) return [{
+        tag:'ol',attrs:{steps:steps.every(step=>step.numbered)?'numbered':'labelled'},
+        children:steps.map(({label,description,numbered})=>{
+          const content=walk(description,depth+1);
+          const title=numbered?content[0]?.children[0]:null;
+          if (title?.tag==='p') title.children=[{tag:'strong',children:title.children}];
+          return {tag:'li',children:[
+            {tag:'p',children:[{tag:'strong',children:Array.from(label.childNodes).flatMap(child=>walk(child,depth+1))}]},
+            ...content
+          ]};
+        })
+      }];
       if(tag==='pre'){
         const code=node.querySelector?.('code')||node,raw=(code.textContent||'').replace(/^\s*mermaid\s*\r?\n/i,'');
         const language=(code.getAttribute?.('class')||'').match(/(?:^|\s)language-([\w+#.-]{1,24})(?:\s|$)/)?.[1]||code.getAttribute?.('data-language')||node.getAttribute?.('data-language')||'';
@@ -235,7 +243,10 @@
           else if(n.tag==='a'&&k==='href'&&safeURL(v,v)){el.href=v;el.target='_blank';el.rel='noopener noreferrer';}
           else if(['th','td'].includes(n.tag)&&['rowspan','colspan'].includes(k))el.setAttribute(k,v);
           else if(n.tag==='ol'&&k==='start')el.setAttribute(k,v);
-          else if(n.tag==='ol'&&k==='steps'&&v===true){el.className='sc-steps';el.setAttribute('role','list');}
+          else if(n.tag==='ol'&&k==='steps'&&(v==='numbered'||v==='labelled')){
+            el.className=v==='numbered'?'sc-steps sc-steps-numbered':'sc-steps';
+            el.setAttribute('role','list');
+          }
           else if(n.tag==='details'&&k==='open')el.open=true;
           else if(n.tag==='code'&&k==='language')el.dataset.language=v;
           else if(['th','td'].includes(n.tag)&&k==='align'&&['left','right','center'].includes(v))el.style.textAlign=v;
