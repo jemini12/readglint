@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "readglint",
+  "version": "0.4.1",
+  "description": "Your reading companion for AI. AI 답변을 새 탭의 원본 집중 모드에서 읽기",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "vendor/marked.umd.js",
+        "visual-core.js",
+        "mermaid-lite.js",
+        "reader-core.js",
+        "native-focus.js",
+        "focus-target.js",
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "css": [
+        "native-focus.css"
+      ]
+    }
+  ],
+  "icons": {
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "readglint Reader",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "scripts": [
+      "focus-target.js",
+      "background.js"
+    ],
+    "persistent": false
+  }
+}

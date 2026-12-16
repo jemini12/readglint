@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>readglint Reader</title><link rel="stylesheet" href="reader-page.css"><script src="vendor/marked.umd.js" defer></script><script src="visual-core.js" defer></script><script src="mermaid-lite.js" defer></script><script src="reader-core.js" defer></script><script src="reader-page.js" defer></script></head>
+<body>
+<header class="bar"><div class="brand">readglint Reader</div><div class="tools"><button id="edit" hidden>새 답변 붙여넣기</button><button id="copy" hidden>텍스트 복사</button><label>글자 크기 <input id="size" aria-label="글자 크기" type="range" min="14" max="26" value="18"></label><select id="theme" aria-label="읽기 테마"><option value="auto">시스템</option><option value="light">밝게</option><option value="sepia">종이</option><option value="dark">어둡게</option></select></div></header>
+<main id="scroller">
+ <section id="entry" class="document"><h1>답변을 붙여넣으세요.</h1><p class="muted">복사한 ChatGPT, Claude 또는 Gemini 답변(Markdown 또는 일반 텍스트)을 붙여넣고 읽기 시작을 누르세요. 실제 AI 대화와 독립된 화면입니다.</p><textarea id="paste" placeholder="AI 답변 텍스트" aria-label="AI 답변 텍스트" rows="10"></textarea><button class="primary" id="read">읽기 시작</button></section>
+ <article id="article" tabindex="-1" class="document content" hidden></article>
+</main><footer id="status" role="status" aria-live="polite">텍스트는 현재 탭에만 보관됩니다.</footer>
+</body></html>

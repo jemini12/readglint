@@ -1,0 +1,11 @@
+/* Keep surrounding boxes in the layout: the answer's original geometry, CSS
+   inheritance, iframe and canvas must remain intact. Mask sibling branches only. */
+[data-sidechat-native-mask="v030"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+[data-sidechat-native-mask="v030"] * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
