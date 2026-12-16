@@ -13,12 +13,18 @@ npm run verify
 npm run package
 ```
 
-검사는 문법, Manifest의 로컬 파일 참조, 모의 DOM 및 확장 API 동작을 확인합니다. 패키징은 `dist/readglint-Safari-v0.4.5.zip`을 만들고 각 파일을 소스와 대조합니다. npm 의존성 설치는 필요하지 않습니다.
+검사는 문법, Manifest의 로컬 파일 참조, 모의 DOM 및 확장 API 동작을 확인합니다. 패키징은 `dist/readglint-Safari-v0.4.6.zip`을 만들고 각 파일을 소스와 대조합니다. npm 의존성 설치는 필요하지 않습니다.
 
 - [설치 및 사용 안내](extension/README.md)
 - [macOS Xcode 프로젝트 생성, 서명 및 App Store 제출 절차](docs/RELEASE.md)
 - [실제 Safari 검증 체크리스트](docs/SAFARI-TEST.md)
 - [v0.3.1 개발 인수인계](docs/HANDOFF.md)
+
+## v0.4.6 변경 사항
+
+- 답변 캡처와 서식 있는 붙여넣기에 같은 구조 보존 규칙을 적용합니다. 제목, 목록, 표의 머리글, 단계 순서, 열 배치를 읽기 화면에 맞게 표시합니다.
+- 일반 HTML과 CSS의 레이아웃 정보로도 구조를 인식합니다. 화면에는 정제한 구조를 렌더링하며 원본 스크립트, 프레임, 임의 CSS를 삽입하지 않습니다.
+- 일반 텍스트만 제공되는 경우에는 Markdown과 텍스트로 읽습니다.
 
 ## v0.4.5 변경 사항
 

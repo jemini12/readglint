@@ -58,30 +58,60 @@
     if(typeof raw!=='string'||!raw.trim())return null;
     try { const u = base ? new URL(raw, base) : new URL(raw); return ['https:','http:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; }
   }
-  function generatedSteps(node) {
-    if (node.getAttribute('data-d-component')!=='box' || node.getAttribute('data-d-direction')!=='col') return null;
-    const rows=Array.from(node.children);
-    if (rows.length<3 || rows.length>79 || rows.length%2===0) return null;
+  function layoutStyle(node) {
+    // Clipboard and selection fragments have inline style but no computed layout.
+    if (node.isConnected) {
+      const view=node.ownerDocument?.defaultView;
+      if (view) return view.getComputedStyle(node);
+    }
+    return node.style;
+  }
+  function layoutDirection(node, style=layoutStyle(node)) {
+    if (style?.display==='flex'||style?.display==='inline-flex') {
+      return style.flexDirection==='column'?'column':style.flexDirection==='row'||!style.flexDirection?'row':null;
+    }
+    const direction=node.getAttribute('data-d-direction');
+    return direction==='row'?'row':direction==='col'?'column':null;
+  }
+  function layoutColumns(node, children) {
+    const countable=children.filter(child=>child.tag||child.visual||child.diagramSource);
+    if (countable.length<2) return 0;
+    const style=layoutStyle(node);
+    if (style?.display==='grid'||style?.display==='inline-grid') {
+      const tracks=style.gridTemplateColumns||'';
+      const count=Number(tracks.match(/^repeat\(\s*([2-4])\s*,/i)?.[1]) ||
+        (tracks.match(/(?:\([^()]*\)|[^\s()])+/g)||[]).filter(track=>track!=='none').length;
+      if (count>=2&&count<=4) return count;
+    }
+    if (layoutDirection(node,style)!=='row') return 0;
+    return countable.length<=4?countable.length:0;
+  }
+  function sequenceSteps(node) {
+    const rows=Array.from(node.children).filter(row=>!hidden(row));
+    if (rows.length<3||rows.length>79||rows.length%2===0||layoutDirection(node)!=='column') return null;
     const steps=[];
     for (const [index,row] of rows.entries()) {
-      if (hidden(row) || row.getAttribute('data-d-component')!=='row' || row.getAttribute('data-d-direction')!=='row') return null;
-      const [box,description]=row.children;
-      if (box?.getAttribute('data-d-component')!=='box' || box.children.length!==1 || hidden(box)) return null;
-      const [label]=box.children;
+      if (layoutDirection(row)!=='row') return null;
+      const cells=Array.from(row.children).filter(cell=>!hidden(cell));
       if (index%2===1) {
-        if (row.children.length!==1 || label.localName!=='svg' || label.getAttribute('data-d-component')!=='icon' ||
-          label.getAttribute('aria-hidden')!=='true' || row.textContent.trim()) return null;
-      } else {
-        if (row.children.length!==2 || label.localName!=='p' || label.getAttribute('data-d-component')!=='text' ||
-          hidden(label) || hidden(description)) return null;
-        const paragraph=child=>child.localName==='p' && child.getAttribute('data-d-component')==='text' && !hidden(child);
-        const boxed=description.getAttribute('data-d-component')==='box' && description.getAttribute('data-d-direction')==='col';
-        if (!paragraph(description) && !(boxed && description.children.length>=2 && Array.from(description.children).every(paragraph))) return null;
-        steps.push({label,description,numbered:boxed && /^\d{1,3}$/.test(label.textContent.trim())});
+        if (cells.length!==1) return null;
+        const icon=cells[0].matches('svg')?cells[0]:cells[0].querySelector('svg');
+        const arrow=/^[↓⇩⬇]\uFE0F?$/.test(row.textContent.trim());
+        const decorativeIcon=!row.textContent.trim()&&icon?.getAttribute('aria-hidden')==='true'&&
+          icon.getAttribute('data-d-component')==='icon';
+        if (!arrow&&!decorativeIcon) return null;
+        continue;
       }
+      if (cells.length!==2) return null;
+      const [label,description]=cells;
+      const name=label.textContent.trim();
+      if (!name||name.length>80||!description.textContent.trim()||
+        label.querySelector('button,a,input,select,textarea,video,iframe,img')||label.children.length>1) return null;
+      steps.push({label,description,numbered:/^\d{1,3}$/.test(name)});
     }
     return steps;
   }
+  const tableRoles={table:'table',rowgroup:'tbody',row:'tr',columnheader:'th',rowheader:'th',cell:'td'};
   function snapshotTree(root, base, limits = {}) {
     const maxNodes = limits.maxNodes || 18000, maxChars = limits.maxChars || 300000;
     let count = 0, chars = 0, mediaChars=0, mediaCount=0, truncated = false;
@@ -123,17 +153,18 @@
         mediaChars+=size;
         return [{visual:snap}];
       }
-      const steps=tag==='div'?generatedSteps(node):null;
+      const steps=['div','section','figure'].includes(tag)?sequenceSteps(node):null;
       if (steps) return [{
         tag:'ol',attrs:{steps:steps.every(step=>step.numbered)?'numbered':'labelled'},
         children:steps.map(({label,description,numbered})=>{
           const content=walk(description,depth+1);
           const title=numbered?content[0]?.children[0]:null;
           if (title?.tag==='p') title.children=[{tag:'strong',children:title.children}];
-          return {tag:'li',children:[
-            {tag:'p',children:[{tag:'strong',children:Array.from(label.childNodes).flatMap(child=>walk(child,depth+1))}]},
-            ...content
-          ]};
+          const labelContent=walk(label,depth+1);
+          let labelNodes=labelContent;
+          if (labelNodes.length===1&&['div','span','p'].includes(labelNodes[0].tag))labelNodes=labelNodes[0].children;
+          if (labelNodes.length===1&&labelNodes[0].tag==='p')labelNodes=labelNodes[0].children;
+          return {tag:'li',children:[{tag:'div',children:labelNodes},...content]};
         })
       }];
       if(tag==='pre'){
@@ -148,21 +179,28 @@
       let normalized=tag;
       const role=node.getAttribute?.('role');
       if(role==='heading'&&/^([1-6])$/.test(node.getAttribute?.('aria-level')||''))normalized='h'+node.getAttribute('aria-level');
-      else if(role==='list')normalized='ul';else if(role==='listitem')normalized='li';
+      else if(role==='list')normalized=tag==='ol'?'ol':'ul';else if(role==='listitem')normalized='li';
+      if (Object.hasOwn(tableRoles,role)&&node.closest('[role="table"]')) {
+        normalized=role==='rowgroup'&&['thead','tbody','tfoot'].includes(tag)?tag:tableRoles[role];
+      }
       if (isRoot&&tag==='li'&&node.getAttribute('data-message-role')==='assistant')normalized='article';
-      if (!tags.has(normalized)) return children;
+      const columns=['div','section','article','figure'].includes(tag)||!tags.has(tag)?layoutColumns(node,children):0;
+      if (!tags.has(normalized)) {
+        if (!columns) return children;
+        normalized='div';
+      }
       const attrs = {};
+      if (columns&&['div','section','article','figure'].includes(normalized))attrs.columns=columns;
       if (tag === 'a') { const href=safeURL(node.getAttribute?.('href'),base); if(href) attrs.href=href; }
-      if (tag==='td'||tag==='th') for(const key of ['colspan','rowspan']) { const v=node.getAttribute?.(key); if (/^[1-9]\d?$/.test(v||'')) attrs[key]=v; }
+      if (normalized==='td'||normalized==='th') for(const key of ['colspan','rowspan']) {
+        const v=node.getAttribute(key)||node.getAttribute('aria-'+key);
+        if (/^[1-9]\d?$/.test(v||''))attrs[key]=v;
+      }
+      if (role==='columnheader'||role==='rowheader')attrs.scope=role==='columnheader'?'col':'row';
       if (tag==='ol') {const v=node.getAttribute?.('start');if(/^-?\d{1,5}$/.test(v||''))attrs.start=v;}
       if (tag==='code') {const lang=(node.getAttribute?.('class')||'').match(/(?:^|\s)language-([\w+#.-]{1,24})(?:\s|$)/);if(lang)attrs.language=lang[1];}
       if (tag==='details') attrs.open='';
       if(['th','td'].includes(tag)){const align=node.getAttribute?.('align')||node.style?.textAlign;if(['left','right','center'].includes(align))attrs.align=align;}
-      if(['div','section','article','figure'].includes(tag)&&node.children?.length>=2)try{
-        const st=node.ownerDocument?.defaultView?.getComputedStyle(node);
-        if(st?.display==='grid'){const count=String(st.gridTemplateColumns||'').trim().split(/\s+/).filter(x=>/^\d+(?:\.\d+)?px$/.test(x)).length;if(count>=2&&count<=4)attrs.columns=count;}
-        else if(st?.display==='flex'&&st.flexDirection?.startsWith('row')&&st.flexWrap==='wrap'&&node.children.length<=4)attrs.columns=Math.min(4,node.children.length);
-      }catch{}
       if(['span','code'].includes(tag)&&node.closest?.('pre'))try{const st=node.ownerDocument?.defaultView?.getComputedStyle(node);if(st?.color&&/^(?:rgba?\([\d.,% ]+\)|#[\da-f]{3,8})$/i.test(st.color))attrs.codeColor=st.color;}catch{}
       return [{tag:normalized,attrs,children}];
     }
@@ -181,10 +219,15 @@
     visit(nodes);return list;
   }
   function titleFor(nodes, provider) { return headings(nodes)[0]?.text || plainText(nodes).split(/\r?\n/).find(x=>x.trim())?.trim().slice(0,85) || providers[provider]?.name || '읽기 문서'; }
+  function hasRich(nodes) {
+    return nodes.some(node=>node.visual||node.diagramSource||node.attrs?.columns||node.attrs?.href||
+      /^(?:h[1-6]|table|ul|ol|dl|pre|blockquote|strong|em|code|details|figure|hr|math)$/.test(node.tag||'')||
+      (node.children&&hasRich(node.children)));
+  }
   function capture(root, provider, url, label) {
     const tree=snapshotTree(root,url);
     const plain=plainText(tree.nodes);if(!plain)return null;
-    function hasRich(items){return items.some(n=>n.visual||n.diagramSource||/^h[1-6]$|^(?:table|ul|ol|pre|blockquote|strong|em|code)$/.test(n.tag||'')||(n.children&&hasRich(n.children)));}
+
     if(!hasRich(tree.nodes)&&/(?:^|\n)\s*(?:#{1,6}\s+|```[\w-]*\s*$|\|.+\|\s*$|[-*+]\s+|\d+\.\s+)/m.test(plain)){
       const parsed=fromText(plain,provider,url);if(parsed){parsed.label=label;parsed.truncated=parsed.truncated||tree.truncated;return parsed;}
     }
@@ -198,16 +241,13 @@
     if (input.selectionStart!==0 || input.selectionEnd!==input.value.length) return;
     const html=event.clipboardData?.getData('text/html');
     const text=event.clipboardData?.getData('text/plain')?.replace(/\r\n?/g,'\n');
-    if (!text?.trim() || text.length>300000 || !html || html.length>4000000 || !html.includes('data-d-component')) return;
+    if (!text?.trim() || text.length>300000 || !html || html.length>4000000) return;
     try {
       // A template's contents stay inert. The Reader only renders the sanitized snapshot.
       const template=input.ownerDocument.createElement('template');
       template.innerHTML=html;
       const document=capture(template.content,provider,url,'붙여넣은 답변');
-      function includesSteps(nodes) {
-        return nodes.some(node=>node.attrs?.steps || (node.children&&includesSteps(node.children)));
-      }
-      if (document && includesSteps(document.nodes)) pastedDocuments.set(input,{text,document});
+      if (document && hasRich(document.nodes)) pastedDocuments.set(input,{text,document});
     } catch {}
   }
   function readPaste(input, provider, url) {
@@ -267,6 +307,7 @@
           if(n.math && mathAttrs.has(k))el.setAttribute(k,v);
           else if(n.tag==='a'&&k==='href'&&safeURL(v,v)){el.href=v;el.target='_blank';el.rel='noopener noreferrer';}
           else if(['th','td'].includes(n.tag)&&['rowspan','colspan'].includes(k))el.setAttribute(k,v);
+          else if(n.tag==='th'&&k==='scope'&&(v==='col'||v==='row'))el.setAttribute(k,v);
           else if(n.tag==='ol'&&k==='start')el.setAttribute(k,v);
           else if(n.tag==='ol'&&k==='steps'&&(v==='numbered'||v==='labelled')){
             el.className=v==='numbered'?'sc-steps sc-steps-numbered':'sc-steps';
