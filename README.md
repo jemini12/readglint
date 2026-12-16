@@ -13,12 +13,17 @@ npm run verify
 npm run package
 ```
 
-검사는 문법, Manifest의 로컬 파일 참조, 모의 DOM 및 확장 API 동작을 확인합니다. 패키징은 `dist/readglint-Safari-v0.4.2.zip`을 만들고 각 파일을 소스와 대조합니다. npm 의존성 설치는 필요하지 않습니다.
+검사는 문법, Manifest의 로컬 파일 참조, 모의 DOM 및 확장 API 동작을 확인합니다. 패키징은 `dist/readglint-Safari-v0.4.3.zip`을 만들고 각 파일을 소스와 대조합니다. npm 의존성 설치는 필요하지 않습니다.
 
 - [설치 및 사용 안내](extension/README.md)
 - [macOS Xcode 프로젝트 생성, 서명 및 App Store 제출 절차](docs/RELEASE.md)
 - [실제 Safari 검증 체크리스트](docs/SAFARI-TEST.md)
 - [v0.3.1 개발 인수인계](docs/HANDOFF.md)
+
+## v0.4.3 변경 사항
+
+- ChatGPT 공유 대화의 답변 전체를 찾아 생성형 다이어그램이 포함된 원본 집중 화면을 엽니다.
+- 독립 Reader에서 생성형 단계 다이어그램의 상태 이름, 설명, 연결 순서를 유지합니다. 화면에 보이지 않는 렌더링 주석은 캡처 한도에 포함하지 않습니다.
 
 ## v0.4.2 변경 사항
 

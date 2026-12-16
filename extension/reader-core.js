@@ -5,11 +5,11 @@
   const mermaid=scope.SidechatMermaidLite||(typeof require==='function'?require('./mermaid-lite.js'):null);
   const markdown=scope.marked||(typeof require==='function'?require('./vendor/marked.umd.js'):null);
   const providers = {
-    chatgpt: { name: 'ChatGPT', selectors: ['[data-message-author-role="assistant"]', '[data-testid="assistant-message"]', '[data-testid="assistant-turn"]'] },
+    chatgpt: { name: 'ChatGPT', selectors: ['[data-message-author-role="assistant"]', '[data-testid="assistant-message"]', '[data-testid="assistant-turn"]', '[data-message-role="assistant"]'] },
     claude: { name: 'Claude', selectors: ['[data-testid="assistant-message"]', '[data-testid="assistant-turn"]', '[data-message-author-role="assistant"]', '.font-claude-response', '.standard-markdown'] },
     gemini: { name: 'Gemini', selectors: ['model-response', '[data-message-author-role="assistant"]', '.model-response-text', 'message-content.model-response-text'] }
   };
-  const badContext = '[data-message-author-role="user"],[data-testid="user-message"],[data-testid="user-turn"],.human-turn,user-query,.user-query,form,textarea,input,[contenteditable="true"],[contenteditable="plaintext-only"],[role="textbox"],nav,[role="navigation"],[role="dialog"],[role="search"]';
+  const badContext = '[data-message-author-role="user"],[data-message-role="user"],[data-testid="user-message"],[data-testid="user-turn"],.human-turn,user-query,.user-query,form,textarea,input,[contenteditable="true"],[contenteditable="plaintext-only"],[role="textbox"],nav,[role="navigation"],[role="dialog"],[role="search"]';
   const excluded = new Set('script style noscript template input textarea select button form nav object embed video audio link meta base'.split(' '));
   const tags = new Set('div section article p h1 h2 h3 h4 h5 h6 br hr ul ol li dl dt dd blockquote pre code kbd samp strong b em i u s del ins mark sub sup table thead tbody tfoot tr th td a span details summary figure figcaption caption colgroup col small abbr time'.split(' '));
   const mathTags = new Set('math mrow mi mn mo mtext mspace ms mfrac msqrt mroot mstyle merror mpadded mphantom mfenced menclose msub msup msubsup munder mover munderover mmultiscripts mprescripts none mtable mtr mtd semantics'.split(' '));
@@ -46,17 +46,39 @@
     // Prefer a bounded semantic document, but never capture the whole page or a form.
     for (const selector of ['[role="document"],.markdown,.prose,.standard-markdown','article,section','pre,table,blockquote,p,li,h1,h2,h3,h4,h5,h6']) {
       const candidate = el.closest(selector);
-      if (candidate && validTarget(candidate) && !candidate.querySelector?.('textarea,input,[contenteditable="true"],[role="textbox"],[data-message-author-role="user"],[data-testid="user-message"],[data-testid="user-turn"],user-query')) return candidate;
+      if (candidate && validTarget(candidate) && !candidate.querySelector?.('textarea,input,[contenteditable="true"],[role="textbox"],[data-message-author-role="user"],[data-message-role="user"],[data-testid="user-message"],[data-testid="user-turn"],user-query')) return candidate;
     }
     // Last resort: explicitly clicked bounded DIV for layouts without semantic markup.
     const block=el.closest('div');
     if(block && validTarget(block) && (block.textContent||'').trim().length>0 && (block.textContent||'').length<=30000 &&
-       !block.querySelector?.('form,textarea,input,[contenteditable="true"],[role="textbox"],[data-message-author-role="user"],[data-testid="user-message"],user-query,nav'))return block;
+       !block.querySelector?.('form,textarea,input,[contenteditable="true"],[role="textbox"],[data-message-author-role="user"],[data-message-role="user"],[data-testid="user-message"],user-query,nav'))return block;
     return null;
   }
   function safeURL(raw, base) {
     if(typeof raw!=='string'||!raw.trim())return null;
     try { const u = base ? new URL(raw, base) : new URL(raw); return ['https:','http:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; }
+  }
+  function generatedSteps(node) {
+    if (node.getAttribute('data-d-component')!=='box' || node.getAttribute('data-d-direction')!=='col') return null;
+    const rows=Array.from(node.children);
+    if (rows.length<3 || rows.length>79 || rows.length%2===0) return null;
+    const steps=[];
+    for (const [index,row] of rows.entries()) {
+      if (hidden(row) || row.getAttribute('data-d-component')!=='row' || row.getAttribute('data-d-direction')!=='row') return null;
+      const [box,description]=row.children;
+      if (box?.getAttribute('data-d-component')!=='box' || box.children.length!==1 || hidden(box)) return null;
+      const [label]=box.children;
+      if (index%2===1) {
+        if (row.children.length!==1 || label.localName!=='svg' || label.getAttribute('data-d-component')!=='icon' ||
+          label.getAttribute('aria-hidden')!=='true' || row.textContent.trim()) return null;
+      } else {
+        if (row.children.length!==2 || label.localName!=='p' || description.localName!=='p' ||
+          label.getAttribute('data-d-component')!=='text' || description.getAttribute('data-d-component')!=='text' ||
+          hidden(label) || hidden(description)) return null;
+        steps.push([label,description]);
+      }
+    }
+    return steps;
   }
   function snapshotTree(root, base, limits = {}) {
     const maxNodes = limits.maxNodes || 18000, maxChars = limits.maxChars || 300000;
@@ -68,9 +90,10 @@
       return result ? [{ text: result }] : [];
     };
     function walk(node, depth=0, inMath=false, isRoot=false) {
-      if (!node || count++ >= maxNodes || depth > 100 || chars >= maxChars) { truncated = true; return []; }
+      // Renderer markers such as comments do not consume the snapshot budget.
+      if (!node || ![1,3,9,11].includes(node.nodeType)) return [];
+      if (count++ >= maxNodes || depth > 100 || chars >= maxChars) { truncated = true; return []; }
       if (node.nodeType === 3) return text(node.nodeValue || '');
-      if (![1,9,11].includes(node.nodeType)) return [];
       const kids = () => {
         let list=Array.from(node.childNodes||[]);
         if(node.shadowRoot?.childNodes?.length)list=Array.from(node.shadowRoot.childNodes);
@@ -98,6 +121,13 @@
         mediaChars+=size;
         return [{visual:snap}];
       }
+      const steps=tag==='div'?generatedSteps(node):null;
+      if (steps) return [{tag:'ol',attrs:{steps:true},children:steps.map(([label,description])=>({
+        tag:'li',children:[
+          {tag:'p',children:[{tag:'strong',children:Array.from(label.childNodes).flatMap(child=>walk(child,depth+1))}]},
+          ...walk(description,depth+1)
+        ]
+      }))}];
       if(tag==='pre'){
         const code=node.querySelector?.('code')||node,raw=(code.textContent||'').replace(/^\s*mermaid\s*\r?\n/i,'');
         const language=(code.getAttribute?.('class')||'').match(/(?:^|\s)language-([\w+#.-]{1,24})(?:\s|$)/)?.[1]||code.getAttribute?.('data-language')||node.getAttribute?.('data-language')||'';
@@ -111,6 +141,7 @@
       const role=node.getAttribute?.('role');
       if(role==='heading'&&/^([1-6])$/.test(node.getAttribute?.('aria-level')||''))normalized='h'+node.getAttribute('aria-level');
       else if(role==='list')normalized='ul';else if(role==='listitem')normalized='li';
+      if (isRoot&&tag==='li'&&node.getAttribute('data-message-role')==='assistant')normalized='article';
       if (!tags.has(normalized)) return children;
       const attrs = {};
       if (tag === 'a') { const href=safeURL(node.getAttribute?.('href'),base); if(href) attrs.href=href; }
@@ -204,6 +235,7 @@
           else if(n.tag==='a'&&k==='href'&&safeURL(v,v)){el.href=v;el.target='_blank';el.rel='noopener noreferrer';}
           else if(['th','td'].includes(n.tag)&&['rowspan','colspan'].includes(k))el.setAttribute(k,v);
           else if(n.tag==='ol'&&k==='start')el.setAttribute(k,v);
+          else if(n.tag==='ol'&&k==='steps'&&v===true){el.className='sc-steps';el.setAttribute('role','list');}
           else if(n.tag==='details'&&k==='open')el.open=true;
           else if(n.tag==='code'&&k==='language')el.dataset.language=v;
           else if(['th','td'].includes(n.tag)&&k==='align'&&['left','right','center'].includes(v))el.style.textAlign=v;

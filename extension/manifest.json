@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "readglint",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Your reading companion for AI. AI 답변을 새 탭의 원본 집중 모드에서 읽기",
   "content_scripts": [
     {

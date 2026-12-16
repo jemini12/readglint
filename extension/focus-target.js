@@ -1,7 +1,7 @@
 /* Match a native answer in a reloaded copy of the conversation. No raw answer text is transferred. */
 (function(scope){
 'use strict';
-const MESSAGE_ATTRS=['data-message-id','data-response-id','message-id','data-message-uuid'];
+const MESSAGE_ATTRS=['data-message-id','data-response-id','message-id','data-message-uuid','id'];
 const ATTRS=[...MESSAGE_ATTRS,'data-turn-id'];
 const HOSTS=new Set(['chatgpt.com','chat.openai.com','claude.ai','gemini.google.com']);
 function safeConversation(raw){
@@ -51,7 +51,12 @@ function ids(el){
  const found=[];
  for(let p=el,depth=0;p&&depth<5;depth++,p=p.parentElement){
   if(['body','html','main'].includes(p.localName))break;
-  for(const attr of ATTRS){const value=p.getAttribute?.(attr);if(value&&value.length<=200&&!/[\x00-\x1f]/.test(value)&&!found.some(x=>x.attr===attr&&x.value===value))found.push({attr,value});}
+  for(const attr of ATTRS){
+   const value=p.getAttribute?.(attr);
+   if(!value||value.length>200||/[\x00-\x1f]/.test(value))continue;
+   if(attr==='id'&&(p.getAttribute('data-message-role')!=='assistant'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)))continue;
+   if(!found.some(x=>x.attr===attr&&x.value===value))found.push({attr,value});
+  }
  }
  return found.slice(0,12);
 }
