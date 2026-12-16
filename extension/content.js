@@ -44,6 +44,16 @@ const styles=`
 #body ul,#body ol{padding-left:1.55em;margin:.65em 0 1em}#body li{padding-left:.14em;margin:.25em 0}#body li p{margin:0}#body blockquote{border-left:3px solid var(--accent);margin:1.1em 0;padding:.25em 1em;color:var(--muted);background:var(--soft);border-radius:0 6px 6px 0}#body hr{border:0;border-top:1px solid var(--line);margin:1.7em 0}
 #body pre{white-space:pre;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:16px;line-height:1.55;font-size:.82em;margin:1em 0}#body code,#body kbd,#body samp{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:var(--soft);border-radius:4px;padding:.12em .3em}#body pre code{font-size:inherit;padding:0;background:none}
 #body table{border-collapse:collapse;font-size:.88em;min-width:100%}.table-wrap{overflow-x:auto;margin:1em 0;border:1px solid var(--line);border-radius:8px}#body th,#body td{padding:.55em .75em;text-align:left;border:1px solid var(--line);vertical-align:top}#body th{background:var(--soft);font-weight:650}#body .sc-visual{max-width:100%;overflow:auto;margin:.85em 0;text-align:center;border-radius:8px}#body .sc-visual img{display:block;max-width:100%;height:auto;object-fit:contain;border-radius:7px;margin:0 auto}#body .sc-visual svg{display:block;max-width:100%;height:auto;margin:auto}#body .sc-mermaid{padding:12px;border:1px solid var(--line);background:var(--soft)}#body .sc-visual-caption,#body .sc-visual-note{font-size:.78em;color:var(--muted);display:block;line-height:1.5;margin:7px 0}#body .sc-media-button{font-size:.82em;max-width:100%}#body .sc-layout-grid{display:grid;grid-template-columns:repeat(var(--sc-columns,2),minmax(0,1fr));gap:12px;margin:12px 0}#reader[data-mode="left"] .sc-layout-grid,#reader[data-mode="right"] .sc-layout-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:560px){#body .sc-layout-grid{grid-template-columns:1fr!important}}#body math{font-size:1em;max-width:100%}#body math[display="block"]{display:block;overflow:auto;margin:1em 0}#body a{color:var(--accent);text-underline-offset:3px}#body mark{background:#f4d472;color:#312a12}
+#body ol.sc-steps{--sc-step-label:6rem;list-style:none;margin:1em 0;padding:.75em;border:1px solid var(--line);border-radius:10px}
+#body .sc-steps>li{position:relative;display:grid;grid-template-columns:minmax(0,var(--sc-step-label)) minmax(0,1fr);align-items:center;gap:.75em;margin:0}
+#body .sc-steps>li+li{margin-top:1.2em}
+#body .sc-steps>li>div:first-child{padding:.35em;text-align:center;font-weight:650;border-radius:6px;background:var(--soft);overflow-wrap:anywhere}
+#body .sc-steps>li>p{margin:0;min-width:0}
+#body .sc-steps>li+li::before{content:"";position:absolute;top:-.9em;left:calc(var(--sc-step-label) / 2);width:.42em;height:.42em;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:translateX(-50%) rotate(45deg)}
+#body ol.sc-steps-numbered{--sc-step-label:2.5rem}
+#body .sc-steps-numbered>li{align-items:start}
+#body .sc-steps-numbered>li>div>p{margin:0}
+#body .sc-steps-numbered>li>div>p+p{margin-top:.2em}
 #body figure{margin:1em 0}#body details{border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin:.65em 0}#body summary{cursor:pointer;font-weight:600}.empty-title{font-size:22px;letter-spacing:-.025em;margin:0 0 8px}.empty-sub{color:var(--muted);margin:0 0 20px}#paste{width:100%;min-height:210px;resize:vertical;padding:13px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-size:15px;line-height:1.6}#loadPaste{margin-top:10px}#status{font-size:12px;color:var(--muted);padding:7px 18px;border-top:1px solid var(--line);background:var(--surface);min-height:32px}
 @media(max-width:720px){#reader[data-mode]{inset:0;width:auto;min-width:0;max-width:none}#scroller{padding:24px 19px 80px}.top{padding:9px 12px}#settings{padding:9px 12px}#status{padding-bottom:calc(7px + env(safe-area-inset-bottom,0px))}.brand{font-size:15px}}
 `;
@@ -62,10 +72,10 @@ function toolbarMarkup(id,label,actions,hidden=false){
  </div>`;
 }
 root.innerHTML=`${root.adoptedStyleSheets?.length?'':'<style>'+styles+'</style>'}
-${toolbarMarkup('dock','readglint 도구','<button id="open" class="primary" aria-label="readglint 답변 선택" title="Shift+클릭: 현재 탭">새 탭 읽기</button><button id="selected" hidden>선택한 부분 읽기</button><button id="resume" hidden>최근 문서</button><button id="pasteOpen" aria-label="텍스트 붙여넣기">붙여넣기</button>')}
+${toolbarMarkup('dock','readglint 도구','<button id="open" class="primary" aria-label="readglint 답변 선택" title="Shift+클릭: 현재 탭">새 탭 읽기</button><button id="openHere">현재 탭에서 읽기</button><button id="selected" hidden>선택한 부분 읽기</button><button id="resume" hidden>최근 문서</button><button id="pasteOpen" aria-label="텍스트 붙여넣기">붙여넣기</button>')}
 <button id="hover" class="primary" title="Shift+클릭: 현재 탭" hidden>새 탭에서 원본 보기</button><div id="outline" hidden></div><div id="toast" role="status" aria-live="polite" hidden></div>
 ${toolbarMarkup('autoBar','답변 찾기 도구','<strong role="status">답변을 자동으로 찾는 중…</strong><button id="autoManual">직접 선택</button>',true)}
-${toolbarMarkup('nativeBar','readglint · 원본 집중 도구','<button id="nativeStart" aria-label="답변 처음으로">처음</button><button id="nativeEnd" aria-label="답변 끝으로">끝</button><button id="nativeNewTab">대화 새 탭</button><button id="nativeSnapshot">독립 패널로</button><button id="nativeClose" class="primary">원래 화면</button>',true)}
+${toolbarMarkup('nativeBar','readglint · 원본 집중 도구','<button id="nativeStart" aria-label="답변 처음으로">처음</button><button id="nativeEnd" aria-label="답변 끝으로">끝</button><button id="nativeNewTab">새 탭에서 집중 읽기</button><button id="nativeSnapshot">독립 패널로</button><button id="nativeClose" class="primary">원래 화면</button>',true)}
 <section id="reader" role="region" aria-label="readglint Reader" data-mode="full" data-theme="auto" hidden>
 <header class="top"><div class="brand"><span class="book" aria-hidden="true">▤</span>readglint Reader</div><div class="tools">
 <select id="history" aria-label="최근 읽은 문서" hidden></select><select id="toc" aria-label="목차" hidden></select>
@@ -168,36 +178,53 @@ if(cornerStorage)void cornerStorage.get(cornerKey).then(items=>{
  if(!cornerChanged)applyCorner(items[cornerKey]);
 }).catch(()=>{});
 
-const documents=[];let active=null,hoverTarget=null,selecting=false,selectionSnapshot=null,toastTimer,hoverTimer,selectorTimer,lastURL=location.href,readerTab=false,pickHere=false,autoFinding=false,autoTimer=null,opening=false;
+const documents=[];let active=null,hoverTarget=null,selecting=false,selectionSnapshot=null,toastTimer,hoverTimer,selectorTimer,lastURL=location.href,readerTab=false,pickHere=false,autoFinding=false,autoTimer=null,opening=false,claimGeneration=0;
 const native=globalThis.SidechatNativeFocus?.create(document,window,{exclude:host,onLost:()=>{finishNativeUI();toast('원본 답변 위치가 변경되었습니다. 다시 선택하세요.');}});
 function finishNativeUI(){toolbars.nativeBar.show(false);toolbars.dock.show(reader.hidden);selectionSnapshot=null;$('selected').hidden=true;}
 function closeNative(restore=true){native?.stop(restore);finishNativeUI();}
 function startNative(target){
  if(!target?.isConnected){toast('답변 위치가 바뀌었습니다. 다시 선택하세요.');return false;}
+ if(!target?.isConnected||!native?.start(target))return false;
  cancelAuto();cancelPick();hideHover();reader.hidden=true;
- if(!native?.start(target)){toolbars.dock.show(true);toast('원본 집중 모드를 시작할 수 없습니다. 다시 선택하거나 붙여넣기를 이용하세요.');return false;}
  toolbars.dock.show(false);toolbars.nativeBar.show(true);$('toast').hidden=true;selectionSnapshot=null;$('selected').hidden=true;return true;
 }
 const targetLocator=globalThis.SidechatFocusTarget;
 function defaultLabel(){return readerTab?'원본 집중 모드':'새 탭 읽기';}
 function beginPick(here=false){selecting=true;pickHere=here||readerTab;hideHover();$('open').textContent='답변 클릭 · 취소';toast('원본 그대로 보고 싶은 답변을 클릭하세요.');}
-function cancelAuto(){if(autoTimer!==null)clearTimeout(autoTimer);autoTimer=null;autoFinding=false;toolbars.autoBar.show(false);}
-async function openOrFocus(target,here=false){
- if(here||readerTab){startNative(target);return;}
+function cancelAuto(){
+ claimGeneration++;
+ if(autoTimer!==null)clearTimeout(autoTimer);
+ autoTimer=null;
+ if(autoFinding&&reader.hidden&&!native?.active)toolbars.dock.show(true);
+ autoFinding=false;
+ toolbars.autoBar.show(false);
+}
+async function openInNewTab(target){
  if(opening)return;
  if(!target?.isConnected){toast('답변 위치가 바뀌었습니다. 다시 선택하세요.');return;}
  const locator=targetLocator?.describe(target,provider,core);
- if(!locator||!extensionAPI?.runtime?.sendMessage){toast('새 탭 기능을 사용할 수 없습니다. Shift+클릭으로 현재 탭에서 읽으세요.');return;}
+ if(!locator||!extensionAPI?.runtime?.sendMessage){toast('새 탭 기능을 사용할 수 없습니다. 현재 탭에서 읽기를 선택하세요.');return;}
  hideHover();cancelPick();opening=true;
  try{
   const response=await extensionAPI.runtime.sendMessage({type:'sidechat:open-focus',url:location.href,target:locator});
-  if(!response?.ok)toast('새 탭을 열지 못했습니다. Shift+클릭으로 현재 탭에서 읽으세요.');
- }catch{toast('새 탭을 열지 못했습니다. Shift+클릭으로 현재 탭에서 읽으세요.');}
+  if(response?.manual)toast('대화를 새 탭에 열었습니다. 새 탭에서 현재 탭에서 읽기를 눌러 답변을 선택하세요.');
+  else if(!response?.ok)toast('새 탭을 열지 못했습니다. 현재 탭에서 읽기를 선택하세요.');
+ }catch{toast('새 탭을 열지 못했습니다. 현재 탭에서 읽기를 선택하세요.');}
  finally{opening=false;}
 }
+function openOrFocus(target,here=false){
+ if(!here&&!readerTab){void openInNewTab(target);return;}
+ if(!startNative(target))toast('원본 집중 모드를 시작할 수 없습니다. 답변을 다시 선택하세요.');
+}
+function markReaderTab(){
+ readerTab=true;
+ $('openHere').hidden=true;
+ cancelPick();
+ hover.textContent='원본 집중 보기';
+}
 function beginAuto(ticket){
- readerTab=true;$('open').textContent=defaultLabel();hover.textContent='원본 집중 보기';
- cancelPick();cancelAuto();autoFinding=true;toolbars.autoBar.show(true);
+ cancelAuto();markReaderTab();autoFinding=true;
+ toolbars.dock.show(false);toolbars.autoBar.show(true);
  const expires=Math.min(ticket.expires,Date.now()+45000);
  function attempt(){
   if(!autoFinding)return;
@@ -210,17 +237,21 @@ function beginAuto(ticket){
  }
  attempt();
 }
-async function claimAuto(tries=0){
- if(!extensionAPI?.runtime?.sendMessage||!targetLocator)return;
- try{
-  const response=await extensionAPI.runtime.sendMessage({type:'sidechat:claim-focus',url:location.href});
-  const ticket=response?.ticket;
-  if(ticket&&targetLocator.valid(ticket.target)&&targetLocator.sameConversation(location.href,ticket.url)&&ticket.target.provider===provider&&ticket.expires>Date.now())beginAuto(ticket);
-  else if(response?.pending){
-   if(tries<15)setTimeout(()=>void claimAuto(tries+1),700);
-   else{readerTab=true;beginPick(true);toast('원본 대화가 새 탭에 로드되지 않았습니다. 열린 탭에서 답변을 직접 선택하거나 원래 탭을 사용하세요.');}
-  }
- }catch{}
+async function claimAuto(generation=claimGeneration,tries=0){
+ if(generation!==claimGeneration||!extensionAPI?.runtime?.sendMessage||!targetLocator)return;
+ const requestURL=location.href;
+ let response;
+ try{response=await extensionAPI.runtime.sendMessage({type:'sidechat:claim-focus',url:requestURL});}catch{}
+ if(generation!==claimGeneration||!targetLocator.sameConversation(requestURL,location.href))return;
+ const ticket=response?.ticket;
+ if(ticket&&targetLocator.valid(ticket.target)&&targetLocator.sameConversation(location.href,ticket.url)&&ticket.target.provider===provider&&ticket.expires>Date.now()){
+  beginAuto(ticket);
+ }else if(response?.pending&&tries>=15){
+  markReaderTab();beginPick(true);
+  toast('원본 대화가 새 탭에 로드되지 않았습니다. 열린 탭에서 답변을 선택하세요.');
+ }else if(response?.pending||(!response?.ok&&tries<2)){
+  autoTimer=setTimeout(()=>void claimAuto(generation,tries+1),700);
+ }
 }
 function announce(msg){$('status').textContent=msg;}
 function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
@@ -260,9 +291,15 @@ function selectionChanged(){if(!reader.hidden||selecting||native?.active||autoFi
 dock.addEventListener('pointerdown',e=>{if(e.target===$('selected'))e.preventDefault();});
 $('selected').addEventListener('click',()=>{const snap=selectionSnapshot;if(snap)add(snap);else toast('답변 텍스트를 다시 드래그하세요.');});
 $('open').addEventListener('click',e=>{cancelAuto();if(selecting){cancelPick();toast('답변 선택을 취소했습니다.');return;}beginPick(e.shiftKey);});
+$('openHere').addEventListener('click',()=>{
+ cancelAuto();
+ if(selecting){cancelPick();return;}
+ beginPick(true);
+});
 $('resume').addEventListener('click',()=>{if(documents.length)renderDocument(active||documents[0]);});
 $('pasteOpen').addEventListener('click',renderPaste);
-$('loadPaste').addEventListener('click',()=>{const text=$('paste').value;const d=core.fromText(text,provider,location.href);if(d){$('paste').value='';add(d);}else announce('붙여넣을 텍스트를 입력하세요.');});
+$('paste').addEventListener('paste',e=>core.rememberPaste(e,provider,location.href));
+$('loadPaste').addEventListener('click',()=>{const d=core.readPaste($('paste'),provider,location.href);if(d){$('paste').value='';add(d);}else announce('붙여넣을 텍스트를 입력하세요.');});
 hover.addEventListener('pointerdown',e=>e.preventDefault());
 hover.addEventListener('click',e=>{const target=hoverTarget;void openOrFocus(target,e.shiftKey);});
 $('autoManual').addEventListener('click',()=>{cancelAuto();beginPick(true);});
@@ -270,7 +307,7 @@ $('close').addEventListener('click',closeReader);
 $('nativeClose').addEventListener('click',()=>closeNative());
 $('nativeStart').addEventListener('click',()=>native?.jump('start'));
 $('nativeEnd').addEventListener('click',()=>native?.jump('end'));
-$('nativeNewTab').addEventListener('click',()=>window.open(location.href,'_blank','noopener,noreferrer'));
+$('nativeNewTab').addEventListener('click',()=>void openInNewTab(native?.target));
 $('nativeSnapshot').addEventListener('click',()=>{const target=native?.target;closeNative();if(target)captureAnswer(target,'답변 스냅샷');});
 $('history').addEventListener('change',()=>{const d=documents.find(d=>d.id===$('history').value);if(d)renderDocument(d);});
 $('remove').addEventListener('click',()=>{if(!active)return;const i=documents.indexOf(active);if(i>=0)documents.splice(i,1);active=null;if(documents.length)renderDocument(documents[0]);else renderPaste();announce('고정한 문서를 현재 탭에서 삭제했습니다.');});

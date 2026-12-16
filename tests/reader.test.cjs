@@ -50,8 +50,132 @@ const providers=[
  ['claude','claude.ai',()=>E('div',{'data-testid':'assistant-message'},E('div',{class:'font-claude-response'},E('h2',{},'Claude 설명'),E('p',{},'MMU 설명')),E('button',{},'Retry'))],
  ['gemini','gemini.google.com',()=>E('model-response',{},E('message-content',{},E('h2',{},'Gemini 설명'),E('p',{},'MMU 설명')),E('button',{},'Share'))]
 ];
-test('Manifest scopes exactly four approved hosts + seven local scripts and CSS; only session storage permission',()=>{assert.equal(manifest.name,'readglint');assert.equal(manifest.version,'0.4.1');assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*','https://chat.openai.com/*','https://claude.ai/*','https://gemini.google.com/*']);assert.deepEqual(manifest.permissions,['storage']);for(const file of manifest.background.scripts)assert(fs.existsSync(path.join(dir,file)));assert(!manifest.host_permissions);for(const file of manifest.content_scripts[0].js)assert(fs.existsSync(path.join(dir,file)));assert.deepEqual(manifest.content_scripts[0].css,['native-focus.css']);assert(fs.existsSync(path.join(dir,'native-focus.css')));});
+test('Manifest scopes exactly four approved hosts + seven local scripts and CSS; only session storage permission',()=>{assert.equal(manifest.name,'readglint');assert.equal(manifest.version,'0.4.6');assert.deepEqual(manifest.content_scripts[0].matches,['https://chatgpt.com/*','https://chat.openai.com/*','https://claude.ai/*','https://gemini.google.com/*']);assert.deepEqual(manifest.permissions,['storage']);for(const file of manifest.background.scripts)assert(fs.existsSync(path.join(dir,file)));assert(!manifest.host_permissions);for(const file of manifest.content_scripts[0].js)assert(fs.existsSync(path.join(dir,file)));assert.deepEqual(manifest.content_scripts[0].css,['native-focus.css']);assert(fs.existsSync(path.join(dir,'native-focus.css')));});
 for(const [provider,host,make] of providers)test(provider+' whole answer capture and toolbar exclusion',()=>{const answer=make();makeDocument(answer);assert.equal(core.providerFor(host),provider);const target=answer.querySelector('p');assert.equal(core.findAnswer(target,provider),answer);const d=core.capture(answer,provider,'https://'+host+'/c/test','답변');assert.match(core.plainText(d.nodes),/MMU/);assert.equal(core.headings(d.nodes).length,1);assert.doesNotMatch(core.plainText(d.nodes),/복사|Retry|Share/);});
+test('Shared ChatGPT pages focus the complete assistant row using its message ID',()=>{
+ const source=E('li',{'data-message-role':'assistant',id:'f5a9acfb-aede-4fd8-9b2e-6783dc075af0'},
+  E('h2',{},'Neighbor State'),E('p',{},'A diagram follows'));
+ const user=E('li',{'data-message-role':'user'},E('p',{},'Question'));
+ makeDocument(E('ol',{},user,source));
+ const title=source.querySelector('h2');
+ assert.equal(core.findAnswer(title,'chatgpt'),source);
+ assert.equal(core.findManual(title,'chatgpt'),source);
+ assert.equal(core.capture(source,'chatgpt','https://chatgpt.com/share/example','Answer').nodes[0].tag,'article');
+ assert.equal(core.findManual(user.querySelector('p'),'chatgpt'),null);
+ const descriptor=locator.describe(source,'chatgpt',core);
+ assert.deepEqual(descriptor.ids,[{attr:'id',value:source.id}]);
+ const actual=E('li',{'data-message-role':'assistant',id:source.id},E('p',{},'Hydrated answer with a diagram'));
+ const duplicate=E('li',{'data-message-role':'assistant',id:'dda96ac6-fa88-4db1-9fe0-c2d368d2f351'},E('p',{},'A diagram follows'));
+ const reload=makeDocument(E('ol',{},duplicate,actual));
+ assert.equal(locator.locate(reload,descriptor,core),actual);
+});
+test('Generated state diagrams retain their ordered rows and label-description layout',()=>{
+ const generatedBox=(...children)=>E('div',{'data-d-component':'box','data-d-direction':'col'},...children);
+ const generatedRow=(...children)=>E('div',{'data-d-component':'row','data-d-direction':'row'},...children);
+ const generatedText=text=>E('p',{'data-d-component':'text'},text);
+ const step=(label,description)=>generatedRow(generatedBox(generatedText(label)),generatedText(description));
+ const connector=generatedRow(generatedBox(E('svg',{'aria-hidden':'true','data-d-component':'icon'})));
+ const widget=generatedBox(step('Init','Hello received'),connector,step('Full','Synchronization complete'));
+ const doc=makeDocument(widget),out=E('article');
+ const captured=core.capture(widget,'chatgpt','https://chatgpt.com/share/example','Answer');
+ core.render(doc,captured.nodes,out);
+ const list=out.querySelector('ol.sc-steps');
+ assert.equal(list.getAttribute('role'),'list');
+ assert.deepEqual(list.children.map(item=>item.children[0].textContent),['Init','Full']);
+ assert.deepEqual(list.children.map(item=>item.children[1].textContent),['Hello received','Synchronization complete']);
+ assert.match(core.plainText(captured.nodes),/Init\nHello received/);
+ assert.equal(out.querySelector('svg'),null);
+ const other=generatedBox(step('A','One'),generatedText('A paragraph, not a connector'),step('B','Two'));
+ const genericOutput=E('article');
+ core.render(makeDocument(other),core.snapshotTree(other,'https://chatgpt.com/share/example').nodes,genericOutput);
+ assert.equal(genericOutput.querySelector('ol.sc-steps'),null);
+ const numbered=(number,title,description)=>generatedRow(generatedBox(generatedText(number)),
+  generatedBox(E('p',{'data-d-component':'text'},E('span',{},title)),generatedText(description)));
+ const process=generatedBox(numbered('01','Discovery','Find peers'),connector,numbered('02','Synchronization','Share state'));
+ const processDoc=makeDocument(process),processOutput=E('article');
+ const processCapture=core.capture(process,'chatgpt','https://chatgpt.com/share/example','Process');
+ core.render(processDoc,processCapture.nodes,processOutput);
+ const numberedList=processOutput.querySelector('ol.sc-steps.sc-steps-numbered');
+ assert.deepEqual(numberedList.children.map(item=>item.children[0].textContent),['01','02']);
+ assert.deepEqual(numberedList.children.map(item=>item.children[1].children.map(p=>p.textContent)),
+  [['Discovery','Find peers'],['Synchronization','Share state']]);
+ assert.equal(numberedList.children[1].children[1].querySelector('strong').textContent,'Synchronization');
+
+});
+test('Rich clipboard keeps generated step layout and edited text uses the plain fallback',()=>{
+ const component=(tag,type,children,attributes={})=>E(tag,{'data-d-component':type,...attributes},...children);
+ const box=(...children)=>component('div','box',children,{'data-d-direction':'col'});
+ const row=(...children)=>component('div','row',children,{'data-d-direction':'row'});
+ const line=text=>component('p','text',[text]);
+ const fragment=new Fragment([box(row(box(line('Init')),line('Hello received')),
+  row(box(component('svg','icon',[],{'aria-hidden':'true'}))),
+  row(box(line('Full')),line('Synchronized')))]);
+ const doc=makeDocument(E('main'));
+ const text='Init\nHello received\nFull\nSynchronized';
+ const input={ownerDocument:{createElement:()=>({content:fragment})},value:'',selectionStart:0,selectionEnd:0};
+ const event={currentTarget:input,clipboardData:{getData:type=>type==='text/plain'?text:'<div data-d-component="box"></div>'}};
+ core.rememberPaste(event,null,'');
+ input.value=text;
+ const out=E('article');
+ core.render(doc,core.readPaste(input,null,'').nodes,out);
+ assert.equal(out.querySelector('.sc-steps').children.length,2);
+ input.value='';core.rememberPaste(event,null,'');
+ input.value='Edited text';
+ const edited=core.readPaste(input,null,'');
+ assert.equal(core.plainText(edited.nodes),'Edited text');
+ assert.equal(edited.nodes[0].tag,'p');
+});
+test('Reader preserves columns and step connectors from ordinary HTML layout',()=>{
+ function arrange(tag,direction,...children){
+  const node=E(tag,{},...children);
+  Object.assign(node.style,{display:'flex',flexDirection:direction,position:'fixed',backgroundImage:'url(https://example.com/tracker)'});
+  return node;
+ }
+ const row=arrange('x-cards','row',E('p',{},'Input'),E('button',{},'Copy'),E('p',{},'Output'));
+ const flow=arrange('section','column',
+  arrange('div','row',E('span',{},'Start'),E('p',{},'Read the request')),
+  arrange('div','row',E('span',{},'↓')),
+  arrange('div','row',E('span',{},'Finish'),E('p',{},'Return the result')));
+ const answer=E('article',{},row,flow);
+ const doc=makeDocument(answer),out=E('article');
+ core.render(doc,core.capture(answer,null,'','Answer').nodes,out);
+ const columns=out.querySelector('.sc-layout-grid');
+ assert.match(columns.textContent,/InputOutput/);
+ assert.equal(columns.style['--sc-columns'],'2');
+ assert.equal(columns.style.position,undefined);
+ assert.equal(columns.style.backgroundImage,undefined);
+ const list=out.querySelector('ol.sc-steps');
+ assert.deepEqual(list.children.map(item=>item.children[0].textContent),['Start','Finish']);
+ assert.equal(out.querySelector('button'),null);
+});
+test('Rich paste from other HTML sources preserves table semantics and drops embedded markup',()=>{
+ const fragment=new Fragment([
+  E('script',{},'bad()'),E('p',{},'Inventory'),
+  E('div',{role:'table'},E('div',{role:'rowgroup'},
+   E('div',{role:'row'},E('div',{role:'columnheader'},'Part'),E('div',{role:'columnheader'},'Quantity')),
+   E('div',{role:'row'},E('div',{role:'rowheader'},'Brackets'),E('div',{role:'cell'},'12')))),
+  E('ol',{role:'list',start:'4'},E('li',{role:'listitem'},'Reorder stock'))
+ ]);
+ const input={ownerDocument:{createElement:()=>({content:fragment})},value:'',selectionStart:0,selectionEnd:0};
+ const text='Inventory\nPart Quantity\nBrackets 12\nReorder stock';
+ core.rememberPaste({currentTarget:input,clipboardData:{getData:type=>type==='text/plain'?text:'<div role="table"></div>'}},null,'');
+ input.value=text;
+ const out=E('article');
+ core.render(makeDocument(E('main')),core.readPaste(input,null,'').nodes,out);
+ assert.equal(out.querySelectorAll('table').length,1);
+ assert.deepEqual(out.querySelectorAll('th').map(cell=>cell.getAttribute('scope')),['col','col','row']);
+ assert.equal(out.querySelector('td').textContent,'12');
+ assert.equal(out.querySelector('ol').getAttribute('start'),'4');
+ assert.equal(out.querySelector('script'),null);
+ assert.doesNotMatch(out.textContent,/bad\(\)/);
+});
+test('Hydration comments cannot exhaust the snapshot node budget',()=>{
+ const markers=Array.from({length:30},()=>({nodeType:8,textContent:''}));
+ const answer=E('div',{},...markers,E('h2',{},'Visible diagram'));
+ const captured=core.snapshotTree(answer,'https://chatgpt.com/share/example',{maxNodes:3});
+ assert.equal(captured.truncated,false);
+ assert.equal(core.plainText(captured.nodes),'Visible diagram');
+});
 test('Unrecognized DOM explicit semantic selection works, not entire page',()=>{const target=E('p',{},'직접 지정한 설명');const shell=E('main',{},E('div',{},target,E('div',{},'다른 내용')));makeDocument(shell);assert.equal(core.findAnswer(target,'chatgpt'),null);assert.equal(core.findManual(target,'chatgpt'),target);assert.equal(core.findManual(shell,'chatgpt'),null);assert.equal(core.plainText(core.capture(target,'chatgpt','https://chatgpt.com/c/x','직접').nodes),'직접 지정한 설명');});
 test('User message, search and native composer are never automatically selected',()=>{const target=E('p',{},'user text');makeDocument(E('div',{'data-message-author-role':'user'},target));assert.equal(core.findAnswer(target,'chatgpt'),null);assert.equal(core.findManual(target,'chatgpt'),null);const text=E('p',{},'draft');makeDocument(E('div',{contenteditable:'true'},text));assert.equal(core.findManual(text,'chatgpt'),null);});
 test('Selection range snapshot preserves headings, list, code and table',()=>{const f=new Fragment([E('h2',{},'설명'),E('ul',{},E('li',{},'첫 항목')),E('pre',{},E('code',{class:'language-js'},'  a();\n  b();')),E('table',{},E('tr',{},E('td',{colspan:'2'},'값')))]);const d=core.capture(f,'chatgpt','https://chatgpt.com/c/x','선택');assert.match(core.plainText(d.nodes),/  a\(\);\n  b\(\);/);assert.equal(core.headings(d.nodes)[0].text,'설명');assert.match(JSON.stringify(d.nodes),/"colspan":"2"/);assert.match(JSON.stringify(d.nodes),/"language":"js"/);});
@@ -62,10 +186,10 @@ test('Plain-text paste preserves user text as text, not HTML',()=>{const d=core.
 test('Renderer safely builds DOM and implements heading and table wrappers',()=>{const doc=makeDocument(E('main')),out=E('article');const d=core.capture(E('div',{},E('h2',{},'Title'),E('table',{},E('tr',{},E('td',{},'value'))),E('a',{href:'https://example.com'},'link')),'chatgpt','https://chatgpt.com','답변');const toc=core.render(doc,d.nodes,out);assert.equal(toc[0].text,'Title');assert(out.querySelector('.table-wrap'));assert.equal(out.querySelector('a').target,'_blank');assert.equal(out.querySelector('a').rel,'noopener noreferrer');});
 function ui(answer,hostname='chatgpt.com',sendMessage=null,storage){
  const composer=E('div',{contenteditable:'true'},'기존 질문 초안'),shell=E('main',{},answer,composer);const doc=makeDocument(shell);let selection=null;const callbacks=new Map();let id=0;
- let observer,opened; const sandbox={SidechatReaderCore:core,SidechatNativeFocus:nativeFocus,SidechatFocusTarget:locator,browser:sendMessage||storage?{runtime:{sendMessage},storage}:undefined,document:doc,location:{hostname,href:'https://'+hostname+'/test',pathname:'/test'},window:{getSelection:()=>selection,addEventListener(){},scrollX:0,scrollY:0,scrollTo(){},open:(...args)=>{opened=args;},MutationObserver:class{constructor(fn){this.fn=fn;observer=this;}observe(){this.observing=true;}disconnect(){this.observing=false;}}},navigator:{clipboard:{writeText:async()=>{}}},innerWidth:1280,innerHeight:850,setTimeout:(f)=>{callbacks.set(++id,f);return id},clearTimeout:i=>callbacks.delete(i),setInterval:()=>0,requestAnimationFrame:f=>f(),console};
+ let observer; const sandbox={SidechatReaderCore:core,SidechatNativeFocus:nativeFocus,SidechatFocusTarget:locator,browser:sendMessage||storage?{runtime:{sendMessage},storage}:undefined,document:doc,location:{hostname,href:'https://'+hostname+'/test',pathname:'/test'},window:{getSelection:()=>selection,addEventListener(){},scrollX:0,scrollY:0,scrollTo(){},MutationObserver:class{constructor(fn){this.fn=fn;observer=this;}observe(){this.observing=true;}disconnect(){this.observing=false;}}},navigator:{clipboard:{writeText:async()=>{}}},innerWidth:1280,innerHeight:850,setTimeout:(f)=>{callbacks.set(++id,f);return id},clearTimeout:i=>callbacks.delete(i),setInterval:()=>0,requestAnimationFrame:f=>f(),console};
  vm.runInNewContext(src,sandbox,{filename:'content.js'});
  const root=doc.getElementById('sidechat-reader-root').shadowRoot,$=id=>root.getElementById(id);
- return {$,doc,composer,answer,shell,getOpened:()=>opened,mutate:(records)=>observer?.fn(records),setSelection:s=>{selection=s},flush:()=>{for(const [k,f] of [...callbacks]){callbacks.delete(k);f();}}};
+ return {$,doc,composer,answer,shell,mutate:(records)=>observer?.fn(records),setSelection:s=>{selection=s},flush:()=>{for(const [k,f] of [...callbacks]){callbacks.delete(k);f();}}};
 }
 for(const [provider,host,make] of providers)test(provider+' actual content-script hover -> reader -> close, draft untouched',()=>{const t=ui(make(),host);t.doc.fire('pointerover',t.answer.querySelector('p'));assert.equal(t.$('hover').hidden,false);t.$('hover').fire('click',{shiftKey:true});assert.equal(t.$('nativeBar').hidden,false);t.$('nativeSnapshot').click();assert.equal(t.$('reader').hidden,false);assert.match(t.$('body').textContent,/MMU/);assert.equal(t.composer.textContent,'기존 질문 초안');t.$('close').click();assert.equal(t.$('reader').hidden,true);assert.equal(t.$('resume').hidden,false);t.$('resume').click();assert.match(t.$('body').textContent,/MMU/);});
 test('Corner tools open on mouse hover and collapse on leave or keyboard toggle',()=>{
@@ -103,6 +227,29 @@ test('Generic div-only answer can be explicitly selected without provider DOM st
 
 const visual=require(path.join(dir,'visual-core.js')), mermaid=require(path.join(dir,'mermaid-lite.js'));
 test('Image-only answers work and previously loaded network images still need confirmation',()=>{const img=E('img',{src:'https://example.com/photo.png',alt:'캡처 이미지'});img.complete=true;img.naturalWidth=800;img.naturalHeight=450;const d=core.capture(img,'chatgpt','https://chatgpt.com/c/x','답변');assert(d);assert.equal(d.nodes[0].visual.auto,false);const doc=makeDocument(E('main')),out=E('article');core.render(doc,d.nodes,out);assert.equal(out.querySelector('img').src,undefined);out.querySelector('button').click();assert.equal(out.querySelector('img').src,'https://example.com/photo.png');assert.equal(out.querySelector('img').referrerPolicy,'no-referrer');assert.equal(out.querySelector('img').alt,'캡처 이미지');});
+test('Image snapshots copy available pixels even without a reusable source URL',()=>{
+ const img=E('img',{src:'blob:null/unavailable',alt:'sample'});
+ img.complete=true;img.naturalWidth=100;img.naturalHeight=90;
+ let drawn=false;
+ img.ownerDocument={createElement:()=>({
+  getContext:()=>({drawImage:()=>{drawn=true;}}),toDataURL:()=> 'data:image/png;base64,AAAA'
+ })};
+ const snap=visual.imageSnapshot(img,'https://chatgpt.com/c/x');
+ assert.equal(drawn,true);
+ assert.equal(snap.src,'data:image/png;base64,AAAA');
+ assert.equal(snap.auto,true);
+});
+test('Image snapshots use lazy and responsive candidates when a placeholder or unusable URL is present',()=>{
+ const img=E('img',{src:'data:image/png;base64,AAAA', 'data-lazy-src':'/images/figure.webp'});
+ img.currentSrc=img.getAttribute('src');
+ img.complete=true;img.naturalWidth=1;img.naturalHeight=1;img.baseURI='https://claude.ai/chat/x';
+ const lazy=visual.imageSnapshot(img,'https://claude.ai/chat/y');
+ assert.equal(lazy.src,'https://claude.ai/images/figure.webp');assert.equal(lazy.auto,false);
+ const responsive=E('img',{src:'javascript:bad()',srcset:'/small.png 1x, /large.png 2x'});
+ responsive.currentSrc='blob:null/bad';
+ assert.equal(visual.imageSnapshot(responsive,'https://chatgpt.com/c/x').src,'https://chatgpt.com/small.png');
+ assert.equal(visual.imageSnapshot(E('img',{src:'javascript:bad()'}),'https://chatgpt.com/c/x').kind,'unavailable');
+});
 test('New external image waits for explicit click; image protocols are validated',()=>{const doc=makeDocument(E('main')),out=E('article');const d=core.fromText('![image](https://example.com/a.png)','chatgpt','https://chatgpt.com/x');core.render(doc,d.nodes,out);assert.equal(out.querySelector('img').hidden,true);assert.equal(out.querySelector('img').src,undefined);out.querySelector('button').click();assert.equal(out.querySelector('img').src,'https://example.com/a.png');assert.equal(visual.safeImageURL('javascript:alert(1)','https://chatgpt.com'),null);assert.equal(visual.safeImageURL('data:image/svg+xml;base64,PHN2Zz4=','https://chatgpt.com'),null);assert(visual.safeImageURL('data:image/png;base64,AAAA','https://chatgpt.com'));});
 test('Markdown lexer preserves heading, bold, nested list, table, fenced code, task list',()=>{const d=core.fromText('# 제목\n\n**강조**와 *기울임*\n\n- 상위\n  - 하위\n- [x] 완료\n\n| A | B |\n|---|---|\n| x | y |\n\n```js\nconst x=1;\n```','claude','https://claude.ai/chat/x'),doc=makeDocument(E('main')),out=E('article');core.render(doc,d.nodes,out);assert.equal(out.querySelector('h1').textContent,'제목');assert.equal(out.querySelector('strong').textContent,'강조');assert.equal(out.querySelectorAll('ul').length,2);assert(out.querySelector('table'));assert.equal(out.querySelector('pre').textContent,'const x=1;');assert.match(out.textContent,/☑/);});
 test('Rendered Mermaid SVG preserves geometry, labels, XHTML and rewrites local IDs',()=>{const svg=E('svg',{viewBox:'0 0 300 150',class:'mermaid','aria-label':'Flow',onload:'bad()'},E('defs',{},E('marker',{id:'arrow',markerWidth:'10',markerHeight:'10'},E('path',{d:'M0,0 L10,5 L0,10 Z'}))),E('rect',{x:'4',y:'5',width:'70',height:'30',fill:'blue'}),E('path',{d:'M30,30 L80,80','marker-end':'url(#arrow)',onclick:'bad()'}),E('text',{x:'40',y:'20'},'시작'),E('foreignObject',{x:'10',y:'40',width:'100',height:'45'},E('div',{},E('span',{},'HTML 라벨'))),E('script',{},'bad()'),E('use',{href:'https://example.com/remote.svg#x'}));const d=core.capture(svg,'chatgpt','https://chatgpt.com/c/x','답변');assert(d);const ser=JSON.stringify(d.nodes);assert.doesNotMatch(ser,/bad\(\)|remote.svg|onload|onclick/);const doc=makeDocument(E('main')),out=E('article');core.render(doc,d.nodes,out);const rendered=out.querySelector('svg');assert.equal(rendered.namespaceURI,'http://www.w3.org/2000/svg');assert.equal(rendered.querySelector('rect').getAttribute('width'),'70');assert.match(rendered.textContent,/시작.*HTML 라벨/);const marker=rendered.querySelector('marker');assert.match(marker.id,/^sc-r\d+-id\d+$/);assert.equal(rendered.querySelectorAll('path')[1].getAttribute('marker-end'),'url(#'+marker.id+')');assert.equal(rendered.querySelector('div').namespaceURI,'http://www.w3.org/1999/xhtml');});
@@ -143,7 +290,12 @@ test('Native focus masks new outside siblings, retains dynamic answer content an
 });
 test('Escape restores surrounding UI and preserves existing native draft',()=>{const t=ui(providers[0][2]());t.doc.fire('pointerover',t.answer.querySelector('p'));t.$('hover').fire('click',{shiftKey:true});t.doc.fire('keydown',t.answer,{key:'Escape'});assert.equal(t.$('nativeBar').hidden,true);assert.equal(t.composer.getAttribute(MARK),null);assert.equal(t.composer.textContent,'기존 질문 초안');});
 test('Native focus rejects whole page, detached target, and nodes outside document',()=>{const answer=E('article',{},'answer'),doc=makeDocument(answer),controller=nativeFocus.create(doc,{});assert.equal(controller.start(doc.body),false);assert.equal(controller.start(doc.documentElement),false);const detached=E('article',{},'detached');detached.isConnected=false;assert.equal(controller.start(detached),false);assert.equal(controller.active,false);});
-test('Native focus can open the same conversation in a separate tab without altering the current view',()=>{const t=ui(providers[0][2]());t.doc.fire('pointerover',t.answer.querySelector('p'));t.$('hover').fire('click',{shiftKey:true});t.$('nativeNewTab').click();assert.deepEqual(t.getOpened(),['https://chatgpt.com/test','_blank','noopener,noreferrer']);assert.equal(t.$('nativeBar').hidden,false);assert.equal(t.composer.getAttribute(MARK),'v030');});
+test('Explicit current-tab control enters native focus without opening a tab',()=>{
+ const t=ui(providers[0][2]());
+ t.$('openHere').click();t.doc.fire('click',t.answer.querySelector('p'));
+ assert.equal(t.$('nativeBar').hidden,false);
+ assert.equal(t.composer.getAttribute(MARK),'v030');
+});
 
 for(const [provider,host,make] of providers)test(provider+' locator identifies same reloaded answer despite changed ordering',()=>{
  const original=make();original.setAttribute('data-message-id','msg-unique');makeDocument(original);
@@ -201,12 +353,19 @@ test('Conversation validation rejects unsafe and different destinations',()=>{
  assert.equal(locator.safeConversation('https://u:p@chatgpt.com/c/a'),null);assert.equal(locator.sameConversation('https://chatgpt.com/c/a#x','https://chatgpt.com/c/a#y'),true);
  assert.equal(locator.sameConversation('https://chatgpt.com/c/a','https://chatgpt.com/c/b'),false);
 });
+test('Known ChatGPT redirects keep the same saved conversation identity',()=>{
+ const source='https://chat.openai.com/g/g-project/c/chat-1?utm_source=app&view=full';
+ assert.equal(locator.sameConversation(source,'https://chatgpt.com/c/chat-1?view=full'),true);
+ assert.equal(locator.sameConversation(source,'https://chatgpt.com/c/chat-2?view=full'),false);
+ assert.equal(locator.sameConversation(source,'https://chatgpt.com/c/chat-1?view=branch'),false);
+ assert.equal(locator.sameConversation('https://chat.openai.com/','https://chatgpt.com/'),false);
+});
 test('readglint product name is consistent on the manifest, popup, reader and focus UI',()=>{assert.equal(manifest.name,'readglint');assert.equal(manifest.action.default_title,'readglint Reader');assert.match(manifest.description,/Your reading companion for AI\./);assert.match(fs.readFileSync(path.join(dir,'popup.html'),'utf8'),/Your reading companion for AI\./);for(const file of ['popup.html','reader.html','reader-page.js','content.js']){const text=fs.readFileSync(path.join(dir,file),'utf8');assert.match(text,/readglint Reader/);assert.doesNotMatch(text,/sidechat Reader/);}assert.match(src,/readglint · 원본/);assert.match(src,/readglint 답변 선택/);});
 async function testAsync(label,fn){try{await fn();passed++;console.log('PASS '+label)}catch(e){failed++;console.log('FAIL '+label+'\n'+e.stack)}}
 const tick=()=>new Promise(r=>setImmediate(r));
 function mockBackground({writeFails=false,removeFails=false}={}){
  const session={},tabs=[],removed=[],updated=[];let listener,onRemove;
- const browser={runtime:{onMessage:{addListener:fn=>listener=fn}},storage:{session:{set:async o=>{if(writeFails)throw Error("storage unavailable");Object.assign(session,o);},get:async k=>({[k]:session[k]}),remove:async k=>{if(removeFails)throw Error("storage unavailable");delete session[k];}}},tabs:{create:async opts=>{tabs.push(opts);return {id:99};},update:async(id,opts)=>{assert(session['sidechat-focus-ticket-'+id]);updated.push([id,opts]);return{id};},remove:async id=>{removed.push(id)},onRemoved:{addListener:fn=>onRemove=fn}}};
+ const browser={runtime:{onMessage:{addListener:fn=>listener=fn}},storage:{session:{set:async o=>{if(writeFails)throw Error("storage unavailable");Object.assign(session,o);},get:async k=>({[k]:session[k]}),remove:async k=>{if(removeFails)throw Error("storage unavailable");delete session[k];}}},tabs:{create:async opts=>{tabs.push(opts);return {id:99};},update:async(id,opts)=>{if(!writeFails)assert(session['sidechat-focus-ticket-'+id]);updated.push([id,opts]);return{id};},remove:async id=>{removed.push(id)},onRemoved:{addListener:fn=>onRemove=fn}}};
  function load(){vm.runInNewContext(fs.readFileSync(path.join(dir,'background.js'),'utf8'),{SidechatFocusTarget:locator,browser,Date,console});}
  load();return {session,tabs,updated,removed,load,onRemove:(id)=>onRemove(id),send:(m,s)=>new Promise(resolve=>listener(m,s,resolve))};
 }
@@ -238,6 +397,37 @@ function mockBackground({writeFails=false,removeFails=false}={}){
   const req=messages.find(m=>m.type==='sidechat:open-focus');assert(req);assert.equal(req.url,'https://chatgpt.com/test');assert(locator.valid(req.target));assert.doesNotMatch(JSON.stringify(req.target),/MMU/);
   assert.equal(t.composer.getAttribute(MARK),null);assert.equal(t.$('nativeBar').hidden,true);assert.equal(t.composer.textContent,'기존 질문 초안');
  });
+ await testAsync('Native focus opens a focused copy without leaving the original focus mode',async()=>{
+  const requests=[],t=ui(providers[0][2](),'chatgpt.com',async message=>{
+   requests.push(message);return {ok:true};
+  });
+  await tick();
+  t.$('openHere').click();t.doc.fire('click',t.answer.querySelector('p'));
+  t.$('nativeNewTab').click();await tick();
+  const request=requests.find(m=>m.type==='sidechat:open-focus');
+  assert(locator.valid(request.target));
+  assert.equal(t.$('nativeBar').hidden,false);
+  assert.equal(t.composer.getAttribute(MARK),'v030');
+ });
+ await testAsync('A delayed claim is ignored after the user opens the independent reader',async()=>{
+  let receive;
+  const a=providers[0][2]();makeDocument(a);
+  const target=locator.describe(a,'chatgpt',core),ticket={url:'https://chatgpt.com/test',target,expires:Date.now()+120000};
+  const t=ui(providers[0][2](),'chatgpt.com',()=>new Promise(resolve=>{receive=resolve;}));
+  t.$('pasteOpen').click();
+  receive({ok:true,ticket});await tick();
+  assert.equal(t.$('reader').hidden,false);
+  assert.equal(t.$('nativeBar').hidden,true);
+  assert.equal(t.composer.hasAttribute(MARK),false);
+ });
+ await testAsync('Background safely claims a ticket after a legacy ChatGPT redirect',async()=>{
+  const a=providers[0][2]();makeDocument(a);
+  const bg=mockBackground(),url='https://chat.openai.com/g/g-project/c/chat-1?utm_source=copy';
+  await bg.send({type:'sidechat:open-focus',url,target:locator.describe(a,'chatgpt',core)},{tab:{id:5,url},url:''});
+  const actual='https://chatgpt.com/c/chat-1';
+  const response=await bg.send({type:'sidechat:claim-focus',url:actual},{tab:{id:99},url:actual});
+  assert.equal(response.ticket.url,url);
+ });
  await testAsync('Background creates blank tab, stages one-use ticket, navigates, survives worker restart',async()=>{
   const a=providers[0][2]();makeDocument(a);const d=locator.describe(a,'chatgpt',core),bg=mockBackground(),url='https://chatgpt.com/c/abc';
   const source={tab:{id:5,index:2,windowId:7},url,frameId:0};
@@ -268,14 +458,16 @@ function mockBackground({writeFails=false,removeFails=false}={}){
   const results=await Promise.all([bg.send(claim,{tab:{id:99},url}),bg.send(claim,{tab:{id:99},url})]);
   assert.equal(results.filter(result=>result.ticket).length,1);
  });
- await testAsync('Storage failure closes an unstaged tab and prevents replay of undeleted tickets',async()=>{
+ await testAsync('Storage failure opens a manual fallback and prevents replay of undeleted tickets',async()=>{
   const answer=providers[0][2]();makeDocument(answer);
   const target=locator.describe(answer,'chatgpt',core),url='https://chatgpt.com/c/abc';
   const open={type:'sidechat:open-focus',url,target}, sender={tab:{id:5},url};
   const failedWrite=mockBackground({writeFails:true});
-  assert.equal((await failedWrite.send(open,sender)).ok,false);
-  assert.deepEqual(failedWrite.removed,[99]);
-  assert.equal(failedWrite.updated.length,0);
+  const fallback=await failedWrite.send(open,sender);
+  assert.equal(fallback.ok,true);
+  assert.equal(fallback.manual,true);
+  assert.deepEqual(failedWrite.removed,[]);
+  assert.equal(failedWrite.updated[0][1].url,url);
   const failedRemoval=mockBackground({removeFails:true});
   assert.equal((await failedRemoval.send(open,sender)).ok,true);
   for(let i=0;i<2;i++){
@@ -292,7 +484,7 @@ function mockBackground({writeFails=false,removeFails=false}={}){
  });
  await testAsync('New tab waits for delayed message, finds it after hydration',async()=>{
   const a=providers[0][2]();makeDocument(a);const target=locator.describe(a,'chatgpt',core),ticket={url:'https://chatgpt.com/test',target,expires:Date.now()+120000};
-  const t=ui(E('div',{},'loading'),'chatgpt.com',async()=>({ok:true,ticket}));await tick();assert.equal(t.$('autoBar').hidden,false);
+  const t=ui(E('div',{},'loading'),'chatgpt.com',async()=>({ok:true,ticket}));await tick();assert.equal(t.$('autoBar').hidden,false);assert.equal(t.$('dock').hidden,true);
   const b=providers[0][2]();t.shell.appendChild(b);t.flush();assert.equal(t.$('nativeBar').hidden,false);assert.equal(b.lastScroll.block,'start');assert.equal(t.$('autoBar').hidden,true);
  });
  await testAsync('Missing match allows direct picker in the new tab, not another tab',async()=>{
